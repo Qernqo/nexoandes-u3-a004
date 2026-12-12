@@ -1,0 +1,15 @@
+Inventario inicial U3 | 2026-12-12T19:07:38Z | Fase 0 (antes de desplegar)
+Cuenta: ********9245
+
+== us-east-1 · EC2 no terminadas (pending, running, stopping, stopped, shutting-down)
+== us-east-1 · ASG con capacidad deseada > 0
+== us-east-1 · ASG existentes (cualquier capacidad)
+
+== us-west-2 · EC2 no terminadas (pending, running, stopping, stopped, shutting-down)
+== us-west-2 · ASG con capacidad deseada > 0
+== us-west-2 · ASG existentes (cualquier capacidad)
+
+== Oferta de m7i-flex.large en us-east-1a / us-east-1b (no garantiza cuota ni capacidad)
+us-east-1a	us-east-1b
+
+== Recursos na-u3 / na-u2 previos (VPC, ALB, buckets)

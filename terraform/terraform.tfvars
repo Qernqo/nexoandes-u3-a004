@@ -12,10 +12,9 @@ availability_zones = ["us-east-1a", "us-east-1b"]
 instance_type      = "m7i-flex.large"
 
 # AMI Ubuntu Server 24.04 LTS x86_64 de Canonical (owner 099720109477).
-# PENDIENTE: completar con la AMI consultada en la sesión del Learner Lab
-# (comando de la Fase 3 de la guía). El valor de abajo NO es válido a propósito:
-# la validación de ami_id detiene el plan hasta reemplazarlo.
-ami_id = "ami-COMPLETAR"
+# Consultada el 2026-12-12: ubuntu-noble-24.04-amd64-server-20261211 (creada 2026-12-11).
+# Fijada (sin most_recent) para evitar reemplazos no intencionados de la plantilla.
+ami_id = "ami-0a084a1652a5603a3"
 
 # --- Portal U3 0.1.2 ---
 portal_version = "u3-0.1.2"
