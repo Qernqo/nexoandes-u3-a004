@@ -1,0 +1,5 @@
+utc,alarma,tipo,de,a,resumen
+"2026-12-12T21:56:02Z","na-u3-c50-a004-unhealthy-hosts","informativa","OK","ALARM","Alarm updated from OK to ALARM"
+"2026-12-12T21:56:50Z","na-u3-c50-a004-target-5xx","informativa","OK","ALARM","Alarm updated from OK to ALARM"
+"2026-12-12T22:01:02Z","na-u3-c50-a004-unhealthy-hosts","informativa","ALARM","OK","Alarm updated from ALARM to OK"
+"2026-12-12T22:02:50Z","na-u3-c50-a004-target-5xx","informativa","ALARM","OK","Alarm updated from ALARM to OK"

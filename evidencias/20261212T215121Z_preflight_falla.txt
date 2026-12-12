@@ -1,0 +1,46 @@
+PREFLIGHT falla | prefijo na-u3-c50-a004 | 2026-12-12T21:51:21Z
+Cuenta: ********9245 | Región principal: us-east-1
+
+== 1. Inventario EC2 no terminadas (pending, running, stopping, stopped, shutting-down)
+  us-east-1: 2 no terminadas (propias 2, ajenas 0)
+    i-01f692e53ae5990bd running m7i-flex.large asg=na-u3-c50-a004-asg nombre=na-u3-c50-a004-ec2
+    i-07964f278665379d2 running m7i-flex.large asg=na-u3-c50-a004-asg nombre=na-u3-c50-a004-ec2
+  us-west-2: 0 no terminadas (propias 0, ajenas 0)
+
+== 2. Oferta de m7i-flex.large en us-east-1a/us-east-1b (no garantiza cuota ni capacidad)
+  ✓ ofrecida en: us-east-1a us-east-1b
+
+== 3. Otros ASG con capacidad deseada > 0 (ambas regiones)
+  ✓ ninguno
+
+== 4. Estado del grupo na-u3-c50-a004-asg
+  mín 2 · deseada 2 · máx 3 · miembros 2 · salud ELB
+    i-01f692e53ae5990bd us-east-1a InService Healthy
+    i-07964f278665379d2 us-east-1b InService Healthy
+  ✓ miembros = deseada (2)
+  ✓ InService/Healthy = deseada
+  ✓ al menos 2 miembros (requisito de la falla en 0.1.2)
+
+== 5. Destinos del Target Group
+    i-07964f278665379d2 healthy 
+    i-01f692e53ae5990bd healthy 
+  ✓ 2 de 2 destinos healthy
+
+== 6. Cálculo de capacidad (límite docente 6, sumando regiones)
+  EC2 ajenas 0 + máx 3 + reserva 2 = 5
+  ✓ ajenas + máx + reserva ≤ 6
+  inventario 2 + reserva 2 = 4
+  ✓ inventario + reserva ≤ 6
+
+== 7. Alarmas de la política y alarmas informativas
+    TargetTracking-na-u3-c50-a004-asg-AlarmHigh-9c4952fb-2606-4a1c-826d-6ff63e3df550	OK
+    TargetTracking-na-u3-c50-a004-asg-AlarmLow-cbc0b35a-b08e-43ed-9580-41f77ca31bbd	ALARM
+  ✓ AlarmHigh y AlarmLow presentes
+    na-u3-c50-a004-target-5xx	OK	False
+    na-u3-c50-a004-unhealthy-hosts	OK	False
+
+== 8. Sesión
+  minutos restantes declarados: 74
+  ✓ ≥ 60 min para prueba, observación, contingencia y cierre
+
+RESULTADO: GO (2026-12-12T21:51:34Z)

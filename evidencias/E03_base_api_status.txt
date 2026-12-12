@@ -1,0 +1,13 @@
+{
+  "coordination_error": null,
+  "snapshot_error": null,
+  "trial": null,
+  "limits": {
+    "instance_limit": 6,
+    "replacement_reserve": 2,
+    "max_load_seconds": 300,
+    "max_cpu_percent": 70,
+    "max_workers": 2
+  },
+  "observed": "2026-12-12T20:23:23+00:00"
+}

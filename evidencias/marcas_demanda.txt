@@ -1,0 +1,12 @@
+Ensayo de demanda U3 · marcas manuales (UTC)
+trial_id=87b4883b-f892-4586-aae1-98eadd4523f0
+d0=2026-12-12T21:10:38Z   # started_utc de la respuesta del Portal (Generar carga)
+instancia_cargada=i-01f692e53ae5990bd (us-east-1a)
+parametros=300 s · 70 % · 2 procesos · build 070f55c
+preflight=GO 2026-12-12T20:46:14Z (sesión declarada 135 min)
+observadores: observe_http desde 20:46:20Z (2 s / 5 s) · observe_aws desde 20:46:21Z (15 s)
+nota: primer intento de POST rechazado por token mal copiado (403 «Token de operador incorrecto»); sin carga.
+cierre_observadores≈2026-12-12T21:41:22Z
+cierre_portal=2026-12-12T21:45:41Z   # evento operator_closed_after_independent_verification (CIERRE VERIFICADO)
+d5_evento=2026-12-12T21:15:40Z   # done/<trial>.json registrado por el Portal (load_stopped)
+veredicto=ACEPTADO (evidencias/analisis_demanda.md)
