@@ -46,3 +46,43 @@ output "user_data_b64_bytes" {
   description = "Tamaño del user data en base64 (gzip). Límite: 21848."
   value       = length(local.user_data_b64)
 }
+
+# Configuración efectiva para revisión y pruebas IaC (terraform test solo lee salidas de módulos).
+output "asg_settings" {
+  description = "Salud, gracia, calentamiento y mantenimiento del ASG."
+  value = {
+    health_check_type         = aws_autoscaling_group.portal.health_check_type
+    health_check_grace_period = aws_autoscaling_group.portal.health_check_grace_period
+    default_instance_warmup   = aws_autoscaling_group.portal.default_instance_warmup
+    min_healthy_percentage    = aws_autoscaling_group.portal.instance_maintenance_policy[0].min_healthy_percentage
+    max_healthy_percentage    = aws_autoscaling_group.portal.instance_maintenance_policy[0].max_healthy_percentage
+  }
+}
+
+output "target_group_settings" {
+  description = "Health check y afinidad del Target Group."
+  value = {
+    health_check_path    = aws_lb_target_group.portal.health_check[0].path
+    health_check_matcher = aws_lb_target_group.portal.health_check[0].matcher
+    deregistration_delay = aws_lb_target_group.portal.deregistration_delay
+    stickiness_type      = aws_lb_target_group.portal.stickiness[0].type
+    stickiness_enabled   = aws_lb_target_group.portal.stickiness[0].enabled
+    stickiness_seconds   = aws_lb_target_group.portal.stickiness[0].cookie_duration
+  }
+}
+
+output "launch_template_settings" {
+  description = "Tipo, perfil, monitoreo e IMDS de la Launch Template."
+  value = {
+    instance_type        = aws_launch_template.portal.instance_type
+    iam_instance_profile = aws_launch_template.portal.iam_instance_profile[0].name
+    detailed_monitoring  = aws_launch_template.portal.monitoring[0].enabled
+    http_tokens          = aws_launch_template.portal.metadata_options[0].http_tokens
+    hop_limit            = aws_launch_template.portal.metadata_options[0].http_put_response_hop_limit
+  }
+}
+
+output "alb_ingress_cidrs" {
+  description = "Orígenes HTTP 80 autorizados en el SG del ALB."
+  value       = sort([for r in aws_vpc_security_group_ingress_rule.alb_http : r.cidr_ipv4])
+}

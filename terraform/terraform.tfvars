@@ -29,6 +29,9 @@ min_size            = 2
 max_size            = 3
 replacement_reserve = 2 # 3 + 2 = 5 <= 6
 
+# --- Política de demanda (target tracking, CPU promedio del grupo) ---
+cpu_target = 25
+
 # --- Generador (techos del paquete, a autorizar por el docente) ---
 max_load_seconds = 300
 max_cpu_percent  = 70
