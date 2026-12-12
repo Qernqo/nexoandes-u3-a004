@@ -25,9 +25,10 @@ mock_provider "random" {}
 # Valores que en el pipeline llegan por -var (build_ref, operator_cidrs) y una AMI
 # de formato válido (la real se consulta en la sesión del Learner Lab).
 variables {
-  ami_id         = "ami-0123456789abcdef0"
-  build_ref      = "abc1234"
-  operator_cidrs = ["203.0.113.10/32"]
+  ami_id            = "ami-0123456789abcdef0"
+  build_ref         = "abc1234"
+  operator_cidrs    = ["203.0.113.10/32"]
+  coord_bucket_name = "na-u3-c50-a004-coord-abc123" # plan B: lo entrega el pipeline
 }
 
 run "salud_elb_y_health_check" {
@@ -167,6 +168,15 @@ run "alarmas_informativas_sin_acciones" {
   assert {
     condition     = length(module.monitoring.alarm_names) == 2
     error_message = "Deben existir exactamente dos alarmas informativas."
+  }
+}
+
+run "coordinacion_plan_b" {
+  command = plan
+
+  assert {
+    condition     = output.coordination.bucket == "na-u3-c50-a004-coord-abc123" && output.coordination.prefix == "na-u3-c50-a004/control"
+    error_message = "El Portal debe usar el bucket del pipeline y el prefijo na-u3-c50-a004/control."
   }
 }
 

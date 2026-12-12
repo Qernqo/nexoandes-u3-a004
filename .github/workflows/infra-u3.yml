@@ -112,9 +112,41 @@ jobs:
       - name: Higiene del repositorio (sin state, planes, claves, credenciales ni token)
         run: bash scripts/check_repo_hygiene.sh
 
+  # Plan B del bucket de coordinación: la SCP deniega s3:GetBucketObjectLockConfiguration
+  # (necesaria para aws_s3_bucket en Terraform). El pipeline lo asegura con AWS CLI antes del
+  # plan en main (push o apply manual); en los PR no modifica AWS.
+  apoyos:
+    name: Apoyos (bucket de coordinación por pipeline)
+    needs: controles
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' ||
+       (github.event_name == 'workflow_dispatch' && inputs.operation == 'apply'))
+    runs-on: ubuntu-latest
+    env:
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      AWS_SESSION_TOKEN: ${{ secrets.AWS_SESSION_TOKEN }}
+      COORD_BUCKET: ${{ vars.COORD_BUCKET }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Enmascarar cuenta
+        run: |
+          ACC=$(aws sts get-caller-identity --query Account --output text)
+          echo "::add-mask::$ACC"
+
+      - name: coord_bucket.sh ensure
+        run: |
+          [ -n "$COORD_BUCKET" ] || { echo "Falta la variable de repositorio COORD_BUCKET"; exit 1; }
+          bash scripts/coord_bucket.sh ensure "$COORD_BUCKET"
+
   plan:
     name: Plan
-    needs: controles
+    needs: [controles, apoyos]
+    if: >-
+      always() && needs.controles.result == 'success' &&
+      (needs.apoyos.result == 'success' || needs.apoyos.result == 'skipped')
     runs-on: ubuntu-latest
     outputs:
       has_changes: ${{ steps.plan.outputs.has_changes }}
@@ -146,6 +178,13 @@ jobs:
           REF=$(git log -1 --format=%h -- terraform/)
           echo "build_ref=$REF" >> "$GITHUB_OUTPUT"
           echo "Commit evaluado: $GITHUB_SHA | build_ref: $REF"
+
+      - name: Bucket de coordinación (variable COORD_BUCKET, plan B)
+        env:
+          COORD_BUCKET: ${{ vars.COORD_BUCKET }}
+        run: |
+          [ -n "$COORD_BUCKET" ] || { echo "Falta la variable de repositorio COORD_BUCKET"; exit 1; }
+          echo "COORD_BUCKET=$COORD_BUCKET" >> "$GITHUB_ENV"
 
       - name: Orígenes autorizados del ALB (operator_cidrs)
         env:
@@ -180,6 +219,7 @@ jobs:
           terraform plan -no-color -lock-timeout=120s -detailed-exitcode $MODE \
             -var "build_ref=${{ steps.ref.outputs.build_ref }}" \
             -var "operator_cidrs=$OPERATOR_CIDRS" \
+            -var "coord_bucket_name=$COORD_BUCKET" \
             -out=tfplan
           code=$?
           set -e
@@ -234,10 +274,17 @@ jobs:
           terraform_version: ${{ env.TF_VERSION }}
           terraform_wrapper: false
 
-      - name: Enmascarar cuenta
+      - name: Enmascarar cuenta e IP del operador
+        env:
+          OPERATOR_CIDR: ${{ secrets.OPERATOR_CIDR }}
+          OBSERVER_CIDR: ${{ secrets.OBSERVER_CIDR }}
         run: |
           ACC=$(aws sts get-caller-identity --query Account --output text)
           echo "::add-mask::$ACC"
+          for c in "$OPERATOR_CIDR" "$OBSERVER_CIDR"; do
+            [ -n "$c" ] && echo "::add-mask::${c%/32}"
+          done
+          true
 
       - uses: actions/download-artifact@v4
         with:
@@ -284,21 +331,29 @@ jobs:
             echo "Sin bucket de coordinación accesible: no hay eventos que exportar."
           fi
 
-      - name: Conservar eventos del Portal
-        if: inputs.operation == 'destroy'
-        uses: actions/upload-artifact@v4
-        with:
-          name: eventos-portal-${{ github.run_id }}
-          path: eventos_portal/
-          if-no-files-found: warn
-          retention-days: 30
-
       - name: terraform apply (plan autorizado)
         working-directory: terraform
         run: |
           echo "INICIO_APPLY_UTC=$(date -u +%Y-%m-%dT%H:%M:%SZ)" | tee -a ../apply.log
           terraform apply -no-color -lock-timeout=120s tfplan | tee -a ../apply.log
           echo "FIN_APPLY_UTC=$(date -u +%Y-%m-%dT%H:%M:%SZ)" | tee -a ../apply.log
+
+      - name: Retirar bucket de coordinación (plan B, después del destroy)
+        if: inputs.operation == 'destroy'
+        env:
+          COORD_BUCKET: ${{ vars.COORD_BUCKET }}
+        run: |
+          bash scripts/coord_bucket.sh destroy "$COORD_BUCKET" "${{ steps.ctx.outputs.prefix }}" eventos_portal \
+            | tee coord_bucket_destroy.log
+
+      - name: Conservar eventos del Portal
+        if: always() && inputs.operation == 'destroy'
+        uses: actions/upload-artifact@v4
+        with:
+          name: eventos-portal-${{ github.run_id }}
+          path: eventos_portal/
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Espera de estabilidad por API (grupo y destinos healthy)
         if: inputs.operation != 'destroy' && steps.ctx.outputs.portal_enabled == 'true'
@@ -335,5 +390,6 @@ jobs:
             apply.log
             wait_stable.log
             verify_cleanup.log
+            coord_bucket_destroy.log
           if-no-files-found: ignore
           retention-days: 30

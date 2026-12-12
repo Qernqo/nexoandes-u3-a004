@@ -150,6 +150,26 @@ variable "replacement_reserve" {
 }
 
 # ---------------------------------------------------------------------------
+# Coordinación del Portal (plan B: bucket gestionado por el pipeline)
+# ---------------------------------------------------------------------------
+
+variable "coord_bucket_name" {
+  description = "Bucket S3 de coordinación creado por el pipeline (variable de repositorio COORD_BUCKET)."
+  type        = string
+
+  validation {
+    condition     = can(regex("^na-u3-c[0-9]{2}-a[0-9]{3}-coord-[a-z0-9]+$", var.coord_bucket_name))
+    error_message = "coord_bucket_name debe tener la forma na-u3-cNN-aNNN-coord-<sufijo>."
+  }
+}
+
+variable "coord_prefix" {
+  description = "Prefijo de control del Portal. Si es null se usa <name_prefix>/control."
+  type        = string
+  default     = null
+}
+
+# ---------------------------------------------------------------------------
 # Política de demanda
 # ---------------------------------------------------------------------------
 

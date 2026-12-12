@@ -1,5 +1,8 @@
 # Configuración de checkov para el laboratorio NexoAndes U3 (AWS Academy Learner Lab).
 #
+# Nota: el bucket de coordinación lo administra el pipeline (plan B); checkov sigue analizando el
+# módulo aws_coordination (plan A, conservado como registro), por eso se mantienen sus omisiones S3.
+#
 # Regla: solo se omiten hallazgos que NO se pueden corregir dentro de las restricciones del
 # laboratorio; cada omisión tiene su justificación. Lo corregible se corrigió en el código
 # (SG por defecto cerrado CKV2_AWS_12, ciclo de vida del bucket CKV2_AWS_61, zonas fijadas
