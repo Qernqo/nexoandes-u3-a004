@@ -254,7 +254,10 @@ jobs:
   apply:
     name: Apply autorizado y espera de estabilidad
     needs: plan
+    # always(): el job Apoyos se omite en ejecuciones manuales (plan/destroy) y GitHub propaga
+    # ese "skipped" a los jobs dependientes; se exige explícitamente que el Plan haya terminado bien.
     if: >-
+      always() && needs.plan.result == 'success' &&
       needs.plan.outputs.has_changes == 'true' &&
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' ||
