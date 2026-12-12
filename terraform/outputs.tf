@@ -44,10 +44,11 @@ output "compute" {
 }
 
 output "coordination" {
-  description = "Bucket y prefijo de coordinación del Portal."
+  description = "Bucket y prefijo de coordinación del Portal (plan B: gestionado por el pipeline)."
   value = {
-    bucket = module.coordination.bucket
-    prefix = module.coordination.prefix
+    bucket      = var.coord_bucket_name
+    prefix      = local.coord_prefix
+    gestionador = "pipeline (scripts/coord_bucket.sh)"
   }
 }
 

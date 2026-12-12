@@ -36,6 +36,9 @@ locals {
   # Direccionamiento: VPC 10.X.0.0/16, subred A 10.X.10.0/24, subred B 10.X.20.0/24
   vpc_cidr     = "10.${var.x}.0.0/16"
   subnet_cidrs = ["10.${var.x}.10.0/24", "10.${var.x}.20.0/24"]
+
+  # Prefijo de control común a todos los backends del Portal.
+  coord_prefix = coalesce(var.coord_prefix, "${local.name_prefix}/control")
 }
 
 # Aviso (no bloquea el plan) si una zona fijada no figura como disponible.
@@ -55,10 +58,31 @@ module "network" {
   availability_zones = var.availability_zones
 }
 
-module "coordination" {
-  source = "./modules/aws_coordination"
+# ---------------------------------------------------------------------------
+# Bucket de coordinación: PLAN B (pipeline con AWS CLI)
+# ---------------------------------------------------------------------------
+# El apply de la etapa 1 (run 49014604628) falló con AccessDenied: la SCP del Learner Lab
+# deniega s3:GetBucketObjectLockConfiguration, lectura que el provider necesita para
+# administrar aws_s3_bucket. El bucket SÍ se creó (quedó tainted en el state).
+#
+# Los bloques removed con destroy = false hacen que Terraform OLVIDE esos recursos (los quita
+# del state) SIN destruirlos en AWS: el bucket se conserva y pasa a administrarlo el pipeline
+# con scripts/coord_bucket.sh (ensure/destroy). Su nombre llega como var.coord_bucket_name
+# (variable de repositorio COORD_BUCKET). El módulo aws_coordination queda como plan A documentado.
+removed {
+  from = module.coordination.aws_s3_bucket.coord
 
-  name_prefix = local.name_prefix
+  lifecycle {
+    destroy = false
+  }
+}
+
+removed {
+  from = module.coordination.random_id.suffix
+
+  lifecycle {
+    destroy = false
+  }
 }
 
 module "portal" {
@@ -88,8 +112,8 @@ module "portal" {
   max_cpu_percent  = var.max_cpu_percent
   max_workers      = var.max_workers
 
-  coord_bucket  = module.coordination.bucket
-  coord_prefix  = module.coordination.prefix
+  coord_bucket  = var.coord_bucket_name
+  coord_prefix  = local.coord_prefix
   lb_stickiness = var.lb_stickiness
 }
 
