@@ -1,5 +1,5 @@
-# Pipeline de infraestructura NexoAndes U2 (AWS).
-#   controles -> plan -> autorización (environment "produccion") -> apply -> espera del controlador
+# Pipeline de infraestructura NexoAndes U3 (AWS).
+#   controles -> plan -> autorización (environment "produccion") -> apply -> espera de estabilidad
 #
 # Disparadores:
 #   - pull_request a main: controles + plan especulativo (revisión del cambio).
@@ -8,8 +8,10 @@
 #
 # Credenciales: AWS Academy Learner Lab entrega credenciales temporales (~4 h).
 # Se cargan como secrets del repositorio y se renuevan al iniciar cada sesión.
+# El ALB solo admite OPERATOR_CIDR (y OBSERVER_CIDR, opcional): el runner NO verifica por
+# HTTP; la comprobación funcional /api/check se hace desde el observador del operador.
 
-name: infra-u2-aws
+name: infra-u3-aws
 
 on:
   pull_request:
@@ -18,7 +20,7 @@ on:
     branches: [main]
     paths:
       - "terraform/**"
-      - ".github/workflows/infra-u2.yml"
+      - ".github/workflows/infra-u3.yml"
   workflow_dispatch:
     inputs:
       operation:
@@ -32,11 +34,11 @@ permissions:
 
 # Un único controlador: nunca dos ejecuciones simultáneas sobre el mismo state.
 concurrency:
-  group: infra-u2-aws
+  group: infra-u3-aws
   cancel-in-progress: false
 
 # shell: bash => GitHub ejecuta "bash -eo pipefail": si terraform falla dentro de
-# "comando | tee archivo", el step falla (antes el tee ocultaba el error).
+# "comando | tee archivo", el step falla.
 defaults:
   run:
     shell: bash
@@ -47,11 +49,11 @@ env:
   TF_INPUT: "false"
   AWS_REGION: us-east-1
   AWS_DEFAULT_REGION: us-east-1
-  STATE_KEY: nexoandes/u2/aws/terraform.tfstate
+  STATE_KEY: nexoandes/u3/aws/terraform.tfstate
 
 jobs:
   controles:
-    name: Controles (fmt, validate, tflint, higiene)
+    name: Controles (fmt, validate, test, tflint, checkov, higiene)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -73,6 +75,10 @@ jobs:
         working-directory: terraform
         run: terraform validate -no-color
 
+      - name: terraform test (mock_provider, sin AWS)
+        working-directory: terraform
+        run: terraform test -no-color
+
       - uses: terraform-linters/setup-tflint@v4
 
       - name: tflint
@@ -83,10 +89,24 @@ jobs:
           tflint --init
           tflint --recursive --format compact
 
+      - name: checkov (omisiones justificadas en .checkov.yaml)
+        uses: bridgecrew/checkov-action@v12
+        with:
+          directory: terraform
+          framework: terraform
+          config_file: .checkov.yaml
+          output_format: cli
+          soft_fail: false
+
       - name: shellcheck de scripts
         run: shellcheck -x scripts/*.sh
 
-      - name: Higiene del repositorio (sin state, planes, claves ni credenciales)
+      - name: yamllint del workflow y la configuración
+        run: |
+          pipx install yamllint >/dev/null 2>&1 || pip install --user yamllint
+          yamllint -s .github/workflows/ .checkov.yaml
+
+      - name: Higiene del repositorio (sin state, planes, claves, credenciales ni token)
         run: bash scripts/check_repo_hygiene.sh
 
   plan:
@@ -124,6 +144,17 @@ jobs:
           echo "build_ref=$REF" >> "$GITHUB_OUTPUT"
           echo "Commit evaluado: $GITHUB_SHA | build_ref: $REF"
 
+      - name: Orígenes autorizados del ALB (operator_cidrs)
+        env:
+          OPERATOR_CIDR: ${{ secrets.OPERATOR_CIDR }}
+          OBSERVER_CIDR: ${{ secrets.OBSERVER_CIDR }}
+        run: |
+          [ -n "$OPERATOR_CIDR" ] || { echo "Falta el secret OPERATOR_CIDR (IP /32 del operador)"; exit 1; }
+          # Lista JSON con 1 o 2 elementos; OBSERVER_CIDR (CloudShell) es opcional.
+          LIST=$(jq -cn --arg a "$OPERATOR_CIDR" --arg b "${OBSERVER_CIDR:-}" '[$a, $b] | map(select(length > 0))')
+          echo "OPERATOR_CIDRS=$LIST" >> "$GITHUB_ENV"
+          echo "Orígenes autorizados: $(jq 'length' <<<"$LIST") (valores enmascarados como secrets)"
+
       - name: terraform init (backend S3 con use_lockfile)
         working-directory: terraform
         run: |
@@ -144,7 +175,9 @@ jobs:
           fi
           set +e
           terraform plan -no-color -lock-timeout=120s -detailed-exitcode $MODE \
-            -var "build_ref=${{ steps.ref.outputs.build_ref }}" -out=tfplan
+            -var "build_ref=${{ steps.ref.outputs.build_ref }}" \
+            -var "operator_cidrs=$OPERATOR_CIDRS" \
+            -out=tfplan
           code=$?
           set -e
           if [ "$code" -eq 1 ]; then echo "El plan falló"; exit 1; fi
@@ -152,14 +185,18 @@ jobs:
           ACC=$(aws sts get-caller-identity --query Account --output text)
           terraform show -no-color tfplan | sed "s/$ACC/****${ACC: -4}/g" > plan.txt
           {
-            echo "## Plan U2 — commit \`${GITHUB_SHA::7}\` — build_ref \`${{ steps.ref.outputs.build_ref }}\`"
+            REF="${{ steps.ref.outputs.build_ref }}"
+            echo "## Plan U3 — commit \`${GITHUB_SHA::7}\` — build_ref \`$REF\`${MODE:+ — DESTROY}"
             echo ""
-            if [ "$code" -eq 0 ]; then echo "**No changes.** La infraestructura coincide con el código."; fi
+            if [ "$code" -eq 0 ]; then echo "**No changes.** La infraestructura coincide con el código."; echo ""; fi
             echo "| Recurso | Acción |"
             echo "|---|---|"
-            terraform show -json tfplan | jq -r '.resource_changes[] | select(.change.actions != ["no-op"]) | "| `\(.address)` | \(.change.actions | join(" → ")) |"'
+            terraform show -json tfplan | jq -r '.resource_changes[] | select(.change.actions != ["no-op"])
+              | "| `\(.address)` | \(.change.actions | join(" → ")) |"'
             echo ""
             grep -E "^Plan:|No changes" plan.txt || true
+            echo ""
+            echo "_La capacidad deseada del ASG no la administra Terraform (política target tracking)._"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Guardar plan para la autorización
@@ -172,7 +209,7 @@ jobs:
           retention-days: 1
 
   apply:
-    name: Apply autorizado y espera del controlador
+    name: Apply autorizado y espera de estabilidad
     needs: plan
     if: >-
       needs.plan.outputs.has_changes == 'true' &&
@@ -214,46 +251,72 @@ jobs:
             -backend-config="encrypt=true" \
             -backend-config="use_lockfile=true"
 
-      - name: Identidad del despliegue (antes del apply)
+      - name: Contexto del despliegue (desde terraform.tfvars)
         id: ctx
         working-directory: terraform
         run: |
           X=$(sed -nE 's/^x *= *([0-9]+).*/\1/p' terraform.tfvars)
           COURSE=$(sed -nE 's/^course *= *"([^"]+)".*/\1/p' terraform.tfvars)
-          VERSION=$(sed -nE 's/^app_version *= *"([^"]+)".*/\1/p' terraform.tfvars)
+          ENABLED=$(sed -nE 's/^portal_enabled *= *(true|false).*/\1/p' terraform.tfvars)
           STUDENT=$(printf 'a%03d' "$X")
           {
-            echo "x=$X"; echo "course=$COURSE"; echo "student=$STUDENT"; echo "version=$VERSION"
-            echo "prefix=na-u2-$COURSE-$STUDENT"
+            echo "prefix=na-u3-$COURSE-$STUDENT"
+            echo "portal_enabled=${ENABLED:-false}"
           } >> "$GITHUB_OUTPUT"
+          echo "Prefijo na-u3-$COURSE-$STUDENT | portal_enabled=${ENABLED:-false}"
+
+      - name: Exportar eventos del Portal antes de destruir (sin operator.json)
+        if: inputs.operation == 'destroy'
+        working-directory: terraform
+        run: |
+          PREFIX="${{ steps.ctx.outputs.prefix }}"
+          BUCKET=$(terraform output -json coordination 2>/dev/null | jq -r '.bucket // empty' || true)
+          BUCKET=${BUCKET:-${{ vars.COORD_BUCKET }}}
+          mkdir -p ../eventos_portal
+          if [ -n "$BUCKET" ] && aws s3api head-bucket --bucket "$BUCKET" 2>/dev/null; then
+            aws s3 sync "s3://$BUCKET/$PREFIX/control/events/" ../eventos_portal/ \
+              --exclude "*operator.json" --only-show-errors
+            echo "Eventos exportados: $(find ../eventos_portal -type f | wc -l) archivos"
+          else
+            echo "Sin bucket de coordinación accesible: no hay eventos que exportar."
+          fi
+
+      - name: Conservar eventos del Portal
+        if: inputs.operation == 'destroy'
+        uses: actions/upload-artifact@v4
+        with:
+          name: eventos-portal-${{ github.run_id }}
+          path: eventos_portal/
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: terraform apply (plan autorizado)
         working-directory: terraform
         run: |
           echo "INICIO_APPLY_UTC=$(date -u +%Y-%m-%dT%H:%M:%SZ)" | tee -a ../apply.log
-          echo "APPLY_START_EPOCH=$(date +%s)" >> "$GITHUB_ENV"
           terraform apply -no-color -lock-timeout=120s tfplan | tee -a ../apply.log
           echo "FIN_APPLY_UTC=$(date -u +%Y-%m-%dT%H:%M:%SZ)" | tee -a ../apply.log
 
-      - name: Esperar resultado real del controlador (reemplazo de ASG) y destinos
-        if: inputs.operation != 'destroy'
-        run: |
-          bash scripts/wait_refresh.sh "${{ steps.ctx.outputs.prefix }}" "$APPLY_START_EPOCH" 2400 | tee wait_refresh.log
+      - name: Espera de estabilidad por API (grupo y destinos healthy)
+        if: inputs.operation != 'destroy' && steps.ctx.outputs.portal_enabled == 'true'
+        run: bash scripts/wait_stable.sh "${{ steps.ctx.outputs.prefix }}" 1200 | tee wait_stable.log
 
-      - name: Verificación HTTP/funcional por el endpoint (DNS del ALB)
+      - name: Resumen del despliegue
         if: inputs.operation != 'destroy'
+        working-directory: terraform
         run: |
-          ENDPOINT=$(terraform -chdir=terraform output -raw portal_endpoint)
-          echo "Endpoint: $ENDPOINT"
-          bash scripts/verify_portal.sh "$ENDPOINT" "${{ steps.ctx.outputs.version }}" \
-            "${{ steps.ctx.outputs.student }}" "${{ steps.ctx.outputs.course }}" "${{ steps.ctx.outputs.x }}" 15 | tee verify_portal.log
+          COMPUTE=$(terraform output -json compute)
+          if [ "${{ steps.ctx.outputs.portal_enabled }}" = "true" ]; then ETAPA="2 (operación)"; else ETAPA="1 (preparación, capacidad 0)"; fi
           {
-            echo "## Resultado U2"
-            echo "- Endpoint: $ENDPOINT"
-            echo "- Versión esperada: ${{ steps.ctx.outputs.version }}"
-            echo '```'
-            tail -n 25 wait_refresh.log
-            echo '```'
+            echo "## Resultado U3 — etapa $ETAPA"
+            echo "- Endpoint: $(terraform output -raw portal_endpoint)"
+            echo "- ASG: $(jq -r '"\(.asg_name) (mín \(.min_size) · máx \(.max_size)) · LT v\(.launch_template_version)"' <<<"$COMPUTE")"
+            echo "- Coordinación: $(terraform output -json coordination | jq -r '.bucket + " · " + .prefix')"
+            echo "- Panel: $(terraform output -json monitoring | jq -r '.dashboard_name')"
+            echo ""
+            echo "**Verificación HTTP:** el ALB solo admite la IP del operador;"
+            echo "\`/api/check\` se comprueba desde el observador (observe_http.sh), no desde el runner."
+            if [ -f ../wait_stable.log ]; then echo '```'; tail -n 12 ../wait_stable.log; echo '```'; fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Comprobación independiente de limpieza
@@ -267,8 +330,7 @@ jobs:
           name: registros-apply-${{ github.run_id }}
           path: |
             apply.log
-            wait_refresh.log
-            verify_portal.log
+            wait_stable.log
             verify_cleanup.log
           if-no-files-found: ignore
           retention-days: 30
