@@ -55,3 +55,26 @@ resource "aws_s3_bucket_versioning" "coord" {
     status = "Enabled"
   }
 }
+
+# Ciclo de vida: el Portal reescribe active.json, stop/ y done/; las versiones antiguas
+# expiran a los 30 días y las cargas incompletas a los 7 (control CKV2_AWS_61).
+resource "aws_s3_bucket_lifecycle_configuration" "coord" {
+  bucket = aws_s3_bucket.coord.id
+
+  rule {
+    id     = "expirar-versiones-antiguas"
+    status = "Enabled"
+
+    filter {}
+
+    noncurrent_version_expiration {
+      noncurrent_days = 30
+    }
+
+    abort_incomplete_multipart_upload {
+      days_after_initiation = 7
+    }
+  }
+
+  depends_on = [aws_s3_bucket_versioning.coord]
+}

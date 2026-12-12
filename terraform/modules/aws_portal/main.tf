@@ -98,6 +98,7 @@ resource "aws_vpc_security_group_egress_rule" "alb_to_ec2" {
 }
 
 resource "aws_vpc_security_group_ingress_rule" "ec2_from_alb" {
+  #checkov:skip=CKV_AWS_260:Falso positivo: el origen es el SG del ALB (referenced_security_group_id), no 0.0.0.0/0
   security_group_id            = aws_security_group.ec2.id
   description                  = "HTTP 80 unicamente desde el SG del ALB"
   ip_protocol                  = "tcp"

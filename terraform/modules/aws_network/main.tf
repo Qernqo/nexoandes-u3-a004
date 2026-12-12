@@ -65,3 +65,13 @@ resource "aws_route_table_association" "public" {
   subnet_id      = each.value.id
   route_table_id = aws_route_table.public.id
 }
+
+# SG por defecto de la VPC sin reglas: ningún recurso lo usa y así no admite tráfico
+# implícito (control CKV2_AWS_12). Terraform lo adopta y le quita las reglas por defecto.
+resource "aws_default_security_group" "this" {
+  vpc_id = aws_vpc.this.id
+
+  tags = {
+    Name = "${var.name_prefix}-sg-default-cerrado"
+  }
+}
