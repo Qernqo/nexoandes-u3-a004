@@ -1,98 +1,223 @@
-# NexoAndes U2 — Portal Operacional con infraestructura inmutable (AWS)
+# NexoAndes U3 — Portal Operacional en AWS: monitoreo, autoescalamiento y remediación automática
 
-Evaluación Sumativa U2 · Automatización de Infraestructura con IaC (IC106TICL).
-Identidad de laboratorio: **X=4 · alumno a004 · curso c50** · prefijo `na-u2-c50-a004`
-(reemplazar por los valores asignados en `terraform/terraform.tfvars`).
+Evaluación Sumativa U3 · Automatización de Infraestructura con IaC (IC106TICL).
+Identidad: **X = 4 · alumno a004 · curso c50** · prefijo de recursos `na-u3-c50-a004` · región `us-east-1`.
 
-## 1. Qué contiene
+## 1. Propósito
+
+Desplegar desde código el Portal Operacional NexoAndes U3 (paquete docente 0.1.2) en AWS Academy Learner Lab y
+demostrar, con ensayos planificados y registros independientes, que:
+
+- la **demanda** (CPU promedio del grupo) se gestiona con una política *target tracking* que agrega y retira
+  capacidad sin intervención manual;
+- una **falla** de una instancia (HTTP 503 en `/health`) es detectada por el Target Group y **remediada** por el
+  Auto Scaling Group con salud ELB, que la reemplaza;
+- el estado final coincide con el código y toda la infraestructura se retira al cierre.
+
+## 2. Contenido del repositorio
 
 | Ruta | Contenido |
 |---|---|
-| `terraform/` | Orquestación root: `versions.tf`, `providers.tf`, `variables.tf`, `main.tf`, `outputs.tf`, `terraform.tfvars`, `.terraform.lock.hcl` |
-| `terraform/modules/aws_network` | VPC 10.X.0.0/16, subred A 10.X.10.0/24 y B 10.X.20.0/24 en zonas distintas, IGW y rutas |
-| `terraform/modules/aws_portal` | SG-ALB / SG-EC2, ALB + listener HTTP 80, Target Group (`/api/check`), Launch Template versionada (IMDSv2), ASG `-asg-ltN` reemplazado por versión (create_before_destroy) |
-| `terraform/templates/user_data_u2.sh.tpl` | Artefacto docente del Portal (sin modificar), renderizado con `templatefile()` |
-| `.github/workflows/infra-u2.yml` | Pipeline: controles → plan → aprobación (`produccion`) → apply → espera del controlador → verificación |
-| `scripts/` | Observación (`observe_http.sh`, `observe_aws.sh`), análisis (`analyze_window.py`), consultas independientes (`capture_state.sh`, `refresh_times.sh`, `verify_cleanup.sh`), espera/verificación del pipeline, higiene y ZIP |
-| `docs/` | Diagrama final (`arquitectura_u2_aws.png`; `arquitectura_u2_aws.dot` es el boceto Graphviz previo), plan de cambio (`plan_cambio_u2.md`), README docente |
-| `evidencias/` | Registros de observación y consultas (revisados, sin secretos) |
+| `terraform/` | Root: versiones, provider, variables con validaciones, `main.tf`, salidas, `terraform.tfvars`, `.terraform.lock.hcl` (4 plataformas) |
+| `terraform/modules/aws_network` | VPC 10.4.0.0/16, subredes públicas en us-east-1a (10.4.10.0/24) y us-east-1b (10.4.20.0/24), IGW, rutas, SG por defecto cerrado |
+| `terraform/modules/aws_portal` | SG-ALB / SG-EC2, ALB + listener HTTP 80, Target Group `/health` con afinidad `lb_cookie`, Launch Template (m7i-flex.large, LabInstanceProfile, monitoreo detallado, IMDSv2, user data `base64gzip`), ASG de nombre estable |
+| `terraform/modules/aws_coordination` | Bucket S3 privado de coordinación del Portal (plan A) |
+| `terraform/modules/aws_monitoring` | Política target tracking (CPU 25 %), alarmas informativas sin acciones y panel CloudWatch |
+| `terraform/tests/u3_plan.tftest.hcl` | 11 pruebas IaC con `mock_provider` (sin AWS) |
+| `terraform/templates/user_data_u3.sh.tpl` | Artefacto docente del Portal U3 0.1.2 (sin modificar) |
+| `.github/workflows/infra-u3.yml` | Pipeline `infra-u3-aws`: controles → plan → aprobación (`produccion`) → apply → espera de estabilidad |
+| `.checkov.yaml`, `.yamllint` | Análisis de seguridad con omisiones justificadas; lint de YAML |
+| `scripts/` | Preflight, observadores, exportadores, analizador de ensayos, consultas independientes, limpieza, higiene y ZIP |
+| `docs/` | Diagrama (`arquitectura_u3_aws.drawio` / `.png`), plan de ensayos (`plan_ensayos_u3.md`), README docente, plantilla U2 heredada |
+| `evidencias/` | Registros de preflight, observación, análisis y estado (cuenta enmascarada, sin token) |
 
-## 2. Arquitectura
+## 3. Arquitectura
 
-![Arquitectura U2 AWS](docs/arquitectura_u2_aws.png)
+![Arquitectura U3 AWS](docs/arquitectura_u3_aws.png)
+
+Fuente editable: `docs/arquitectura_u3_aws.drawio` (diagrams.net).
 
 ```mermaid
 flowchart LR
   subgraph Gestion["Gestión (API)"]
-    PC[PC estudiante] -- PR --> GH[GitHub repo]
-    GH --> GA[GitHub Actions<br/>controles→plan→aprobación→apply]
-    GA <-- lock/state --> S3[(S3 state<br/>use_lockfile)]
+    GH[GitHub · PR] --> GA[Actions infra-u3-aws<br/>controles→plan→aprobación→apply]
+    GA <-- state/lock --> S3S[(S3 state)]
   end
-  GA -. API AWS .-> LT[Launch Template<br/>v1/v2 versionada]
-  GA -. API AWS .-> ASG[ASG -asg-ltN base 2 / máx 4<br/>reemplazo create_before_destroy]
-  LT -.-> ASG
-  subgraph VPC["VPC 10.4.0.0/16"]
-    IGW[IGW] --> ALB[ALB :80] --> TG[Target Group<br/>/api/check]
-    TG --> A[EC2 · subred A 10.4.10.0/24]
-    TG --> B[EC2 · subred B 10.4.20.0/24]
-  end
-  ASG -. lanza/reemplaza .-> A & B
-  C[Cliente curl] -->|HTTP 80| IGW
+  OP[Operador / observador<br/>IP /32] -->|HTTP 80| ALB[ALB] --> TG[Target Group<br/>GET /health · lb_cookie]
+  TG --> A[EC2 us-east-1a] & B[EC2 us-east-1b]
+  ASG[ASG na-u3-c50-a004-asg<br/>salud ELB · gracia 300 s] -. lanza/reemplaza .-> A & B
+  CW[CloudWatch<br/>CPU 1 min · alarmas · panel] --> POL[Target tracking<br/>CPU 25 %] -. capacidad deseada .-> ASG
+  A & B -. métricas .-> CW
+  A & B <-. coordinación .-> S3C[(S3 coordinación<br/>control/)]
+  A & B -. bootstrap apt/PyPI/APIs .-> IGW[Internet Gateway]
+  GA -. API AWS .-> ASG
 ```
 
-Gestión (líneas discontinuas) y tráfico (continuas) están separados: el pipeline nunca sirve el Portal;
-el endpoint de servicio es el **DNS del ALB**, no la IP de una EC2.
+**Tráfico:** el operador (IP /32 autorizada) entra por HTTP 80 al ALB; el Target Group reparte entre las instancias
+del ASG y comprueba `GET /health` cada 10 s. **Controladores:** la política target tracking ajusta la capacidad
+deseada según la CPU promedio del grupo; el ASG reemplaza las instancias que el Target Group marca unhealthy.
+**Verificación:** observadores independientes (HTTP cada 2 s y AWS cada 15 s) desde el PC del operador.
+**Apoyos:** bucket S3 de coordinación (bloqueo de ensayo, eventos y token del operador), perfil
+`LabInstanceProfile` para las consultas API del Portal, y salida del bootstrap por Internet Gateway (sin NAT).
 
-**Azure:** el encargo contempla un Portal v1 en VM Linux. En esta entrega quedó **fuera del alcance
-práctico** (restricción registrada en la bitácora de la Ficha). No existe conectividad, peering ni failover
-entre nubes.
+## 4. Módulos, variables y salidas
 
-## 3. Decisiones principales
+### Variables principales (`terraform.tfvars` salvo indicación)
 
-- **Estrategia (adaptada):** la estrategia planificada era rolling con *Instance Refresh*, pero la SCP de la
-  cuenta del Learner Lab **deniega `autoscaling:StartInstanceRefresh`** (run 44933633166, ver bitácora y adenda §9
-  de `docs/plan_cambio_u2.md`). Se implementó un **reemplazo inmutable del ASG**: el nombre del ASG incluye la
-  versión de la Launch Template (`na-u2-c50-a004-asg-ltN`) y usa `create_before_destroy`; el ASG nuevo se registra
-  en el mismo Target Group, Terraform espera 2 destinos healthy (`min_elb_capacity`) y solo entonces elimina el
-  anterior. Capacidad base 2, temporal hasta +2 (4 durante la superposición).
-- **Controlador único:** Terraform desde el pipeline (crear ASG nuevo → esperar → eliminar el anterior);
-  `scripts/wait_refresh.sh` espera el resultado real (un solo ASG, destinos healthy en la versión nueva).
-  Si el ASG nuevo no alcanza la capacidad, el apply falla y el anterior sigue atendiendo (detención automática).
-- **Inmutabilidad:** cada versión del Portal es una versión nueva de la Launch Template (AMI fijada +
-  bootstrap + `portal_version` + `build_ref`). No hay cambios manuales en instancias ni acceso SSH.
-- **Persistencia:** el Portal no guarda datos de negocio; las instancias son reemplazables.
-- **build_ref:** último commit que modificó `terraform/` (`git log -1 --format=%h -- terraform/`):
-  cambios solo de documentación no reemplazan instancias.
-- **State:** S3 remoto, cifrado, versionado y con bloqueo nativo (`use_lockfile`); fuera de Git.
-- **Credenciales:** temporales del Learner Lab, como *secrets* del repositorio; nunca en el código.
+| Variable | Valor | Validación |
+|---|---|---|
+| `x`, `course` | 4, `c50` | 1–254; `cNN` |
+| `ami_id` | Ubuntu 24.04 LTS x86_64 de Canonical, fijada | `ami-…` |
+| `instance_type` | `m7i-flex.large` | — |
+| `availability_zones` | `us-east-1a`, `us-east-1b` | 2 zonas distintas |
+| `portal_enabled` | `false` (etapa 1) → `true` (etapa 2) | — |
+| `min_size`, `max_size`, `replacement_reserve` | 2, 3, 2 | `min ≥ 2`, `min ≤ max`, `max + reserva ≤ 6`, reserva 1–3 |
+| `cpu_target` | 25 | 10–90 |
+| `max_load_seconds`, `max_cpu_percent`, `max_workers` | 300, 70, 2 | 5–300, 10–70, 1–2 |
+| `portal_version`, `lb_stickiness` | `u3-0.1.2`, `true` | — |
+| `operator_cidrs` | **pipeline** (`OPERATOR_CIDR` y `OBSERVER_CIDR` opcional) | 1–2 IPv4 `/32`, nunca `0.0.0.0/0` |
+| `build_ref` | **pipeline** (último commit en `terraform/`) | 4–80 caracteres |
 
-## 4. Uso rápido
+### Salidas
+
+`context`, `network`, `portal_endpoint` (DNS del ALB), `compute` (ASG, Launch Template y versión, Target Group,
+tipo, mín/máx efectivos, reserva), `coordination` (bucket y prefijo), `monitoring` (política, alarmas, panel y URL
+sin ID de cuenta) y `user_data_b64_bytes` (≈ 16 848 de 21 848 permitidos).
+
+## 5. Matriz de señales
+
+| Señal | Fuente · unidad · dimensión | Agregación · periodo | Condición | Criticidad · impacto | Decisión |
+|---|---|---|---|---|---|
+| CPU promedio del grupo | AWS/EC2 CPUUtilization · % · AutoScalingGroupName | Average · 60 s (detallado) | > 25 % 3 de 3 min (AlarmHigh) · < 22,5 % 15 de 15 min (AlarmLow) | Media · rendimiento y costo | **Acción:** target tracking ±1 instancia |
+| Salud del destino | ELB target health · estado · instancia | cada 10 s, timeout 5 s | 2 fallos seguidos de `/health` | Alta · instancia sin servicio | **Acción:** ASG (salud ELB) reemplaza |
+| UnHealthyHostCount | AWS/ApplicationELB · Count · TargetGroup, LoadBalancer | Maximum · 60 s | ≥ 1 durante 1 min | Alta · menos capacidad | Alerta sin acción |
+| HTTPCode_Target_5XX_Count | AWS/ApplicationELB · Count · TargetGroup, LoadBalancer | Sum · 60 s | ≥ 1 durante 1 min | Media · errores servidos | Alerta sin acción |
+| Comprobación funcional | Observador HTTP · código + `functional` · endpoint | cada 2 s, timeout 5 s | 200, `functional=true`, identidad y versión esperadas | Crítica · aceptación | Criterio de aceptación |
+| Capacidad del grupo | AWS/AutoScaling GroupDesired/InService · Count · ASG | Maximum · 60 s | 2 ≤ deseada ≤ 3 | Informativa | Panel y verificación |
+
+Las alarmas informativas describen el mismo síntoma que ya corrige la salud ELB: una segunda acción sobre la misma
+condición podría provocar reemplazos duplicados. Una alarma sin acción no acredita reparación.
+
+## 6. Qué administra Terraform y qué administran los controladores
+
+| Atributo | Lo administra | Motivo |
+|---|---|---|
+| Capacidad deseada del ASG | Política target tracking (AWS) | **No se declara** `desired_capacity`: si Terraform la fijara, el siguiente apply desharía el escalamiento. Al subir `min_size` de 0 a 2, AWS ajusta la deseada al mínimo. |
+| Mín., máx., Launch Template, salud, gracia, calentamiento, métricas y mantenimiento | Terraform | Configuración deseada, versionada y revisada por PR |
+| Alarmas `TargetTracking-…-AlarmHigh/AlarmLow` | AWS (creadas por la política) | Se observan, no se editan |
+| Instancias concretas | ASG | Cambian por escalamiento o reemplazo |
+| Bucket de coordinación | Terraform (plan A) / pipeline con AWS CLI (plan B, solo si S3 deniega `GetBucketObjectLockConfiguration`) | Ver §10 |
+| `operator.json` | Operador, fuera del pipeline | Secreto: nunca en Git, Terraform, ZIP ni evidencias |
+
+El plan posterior a los ensayos debe decir **«No changes»**: la capacidad deseada no aparece porque no la gestiona
+Terraform.
+
+## 7. Despliegue por etapas
+
+1. **Etapa 1 — preparación** (`portal_enabled = false`): red, ALB, Target Group, bucket de coordinación, Launch
+   Template, ASG con mín = máx = 0, política, alarmas y panel. PR → plan → aprobación en `produccion` → apply.
+2. **Token del operador**: se genera y carga `operator.json` en `s3://<bucket>/na-u3-c50-a004/control/` fuera del
+   pipeline (consola S3 o CLI), y se verifica solo su existencia (`head-object`), nunca su contenido.
+3. **Etapa 2 — operación** (`portal_enabled = true`, PR propio): el ASG pasa a mín 2 / máx 3; el job espera por API
+   (`scripts/wait_stable.sh`) 2 instancias InService/Healthy y 2 destinos healthy. La comprobación HTTP
+   (`/api/check`) se hace desde el observador, porque el ALB solo admite la IP del operador.
 
 ```bash
-# Local (validación)
-cd terraform
-cp backend.hcl.example backend.hcl            # completar bucket real (no se versiona)
-terraform init -backend-config=backend.hcl
-terraform fmt -check -recursive && terraform validate
-terraform plan -var "build_ref=$(git log -1 --format=%h -- .)"
-
-# Observación de un cambio (desde la raíz del repo)
-bash scripts/observe_http.sh "http://<DNS-ALB>" actualizacion_v2
-bash scripts/observe_aws.sh  na-u2-c50-a004     actualizacion_v2
-bash scripts/refresh_times.sh na-u2-c50-a004    # inicio/fin del reemplazo de ASG
-python3 scripts/analyze_window.py --http evidencias/<...>_http.csv --aws evidencias/<...>_aws.csv \
-  --start <InicioUTC> --stable <EstableUTC> --from-version v1 --target v2 \
-  --student a004 --course c50 --x 4 --base 2 --out evidencias/analisis_v2.md
+# Validación local (sin AWS)
+cd terraform && terraform init -backend=false && terraform fmt -check -recursive && terraform validate && terraform test
 ```
 
-Los despliegues evaluados se ejecutan **solo por el pipeline** (merge a `main` o `workflow_dispatch`).
+## 8. Operación de los ensayos
 
-## 5. Referencias
+Desde el PC del operador (IP autorizada), en la raíz del repositorio:
 
-- AWS — Instance refresh (estrategia planificada, denegada por SCP en el Learner Lab): https://docs.aws.amazon.com/autoscaling/ec2/userguide/asg-instance-refresh.html
-- AWS — Service control policies: https://docs.aws.amazon.com/organizations/latest/userguide/orgs_manage_policies_scps.html
-- Terraform — `create_before_destroy`: https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle
-- AWS — User data e IMDSv2: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/user-data.html
-- Terraform — `aws_autoscaling_group`: https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/autoscaling_group
-- Terraform — Backend S3 (`use_lockfile`): https://developer.hashicorp.com/terraform/language/backend/s3
-- GitHub — Environments: https://docs.github.com/actions/deployment/targeting-different-environments/using-environments-for-deployment
+```bash
+P=na-u3-c50-a004
+ENDPOINT="http://$(aws elbv2 describe-load-balancers --names $P-alb --query 'LoadBalancers[0].DNSName' --output text)"
+bash scripts/preflight.sh $P demanda                 # GO / NO-GO (inventario ≤ 6, grupo estable, sesión)
+bash scripts/observe_http.sh "$ENDPOINT" demanda     # terminal 1: /api/check cada 2 s, timeout 5 s
+bash scripts/observe_aws.sh $P demanda               # terminal 2: ASG, destinos, CPU, alarmas cada 15 s
+# ... ensayo desde el Portal (Generar carga / Iniciar falla) ...
+bash scripts/activities.sh $P <desde_utc>
+bash scripts/metrics_export.sh $P <desde_utc> <hasta_utc>
+bash scripts/alarm_history.sh $P <desde_utc>
+python3 scripts/analyze_trial.py --mode demand --http evidencias/<..>_http.csv --aws evidencias/<..>_aws.csv \
+  --activities evidencias/<..>_activities.csv --d0 <UTC> --d5 <UTC> --out evidencias/analisis_demanda.md
+bash scripts/wait_removed.sh $P <i-afectada>         # falla: t6 antes de cerrar
+bash scripts/capture_state.sh $P E07_estado_final
+```
+
+El plan de cada ensayo (valores, aceptación, detención y contingencia) está en
+[`docs/plan_ensayos_u3.md`](docs/plan_ensayos_u3.md) y requiere autorización docente previa.
+
+## 9. Limpieza
+
+1. Confirmar que no hay ensayo abierto (`/api/status` → `trial: null`).
+2. Actions → *Run workflow* → `destroy`: el job exporta `control/events/` (sin `operator.json`) como artifact,
+   aplica el plan de destrucción aprobado y ejecuta `scripts/verify_cleanup.sh` (ambas regiones).
+3. Retirar el bucket del state y comprobar `head-bucket` → 404. *End Lab* no es limpieza.
+
+## 10. Restricciones y adaptaciones
+
+- **SCP del Learner Lab:** `autoscaling:StartInstanceRefresh` está denegado; no se usa Instance Refresh. Una versión
+  nueva de la plantilla solo llega a instancias lanzadas o reemplazadas después.
+- **IAM:** no se crean roles; las instancias usan `LabInstanceProfile`.
+- **Límite docente:** 6 EC2 por cuenta sumando us-east-1 y us-west-2 (incluidas detenidas y ajenas):
+  `ajenas + máx (3) + reserva (2) ≤ 6`. La reserva cubre el mantenimiento «lanzar antes de terminar» (100/150 %).
+- **Red:** sin NAT Gateway (costo); el bootstrap sale por IP pública + IGW. El SG de EC2 solo admite 80 desde el ALB.
+- **ALB:** HTTP sin TLS (no hay certificado autorizado). Como el token del operador viaja en un encabezado, el ALB
+  solo admite 1–2 IPv4 `/32` (operador y, opcional, CloudShell). Afinidad `lb_cookie` (300 s) para que la consulta y
+  el POST del navegador lleguen a la misma instancia; el observador sin cookies mide el reparto real.
+- **Instancia:** `m7i-flex.large` (2 vCPU, 8 GiB, sin créditos de CPU), validada por el docente en us-east-1a/1b;
+  ≈ USD 0,096/h por instancia. Monitoreo detallado (1 min) para que la política evalúe una carga de 300 s.
+- **S3:** el ejemplo docente observó que la organización deniega `s3:GetBucketObjectLockConfiguration`, lectura que
+  el provider necesita para administrar `aws_s3_bucket`. Resultado en este despliegue: *pendiente de la etapa 1*
+  (plan A con Terraform; si falla, plan B: bucket por pipeline con AWS CLI y bloque `removed` sin destruir).
+- **checkov:** se corrigió lo corregible; las omisiones restantes están justificadas en `.checkov.yaml`.
+- **Azure:** no se implementó en U2; es una restricción heredada documentada y U3 no la afecta. No hay código Azure.
+
+## 11. Referencias
+
+Amazon Web Services. (s. f.-a). *About the health checks for your Auto Scaling group*. Amazon EC2 Auto Scaling User
+Guide. https://docs.aws.amazon.com/autoscaling/ec2/userguide/health-checks-overview.html
+
+Amazon Web Services. (s. f.-b). *Health check grace period for an Auto Scaling group*. Amazon EC2 Auto Scaling User
+Guide. https://docs.aws.amazon.com/autoscaling/ec2/userguide/health-check-grace-period.html
+
+Amazon Web Services. (s. f.-c). *Instance maintenance policies*. Amazon EC2 Auto Scaling User Guide.
+https://docs.aws.amazon.com/autoscaling/ec2/userguide/instance-maintenance-policy-overview-and-considerations.html
+
+Amazon Web Services. (s. f.-d). *Manage detailed monitoring for your EC2 instances*. Amazon EC2 User Guide.
+https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/manage-detailed-monitoring.html
+
+Amazon Web Services. (s. f.-e). *Sticky sessions for your Application Load Balancer*. Elastic Load Balancing:
+Application Load Balancers. https://docs.aws.amazon.com/elasticloadbalancing/latest/application/sticky-sessions.html
+
+Amazon Web Services. (s. f.-f). *Target tracking scaling policies for Amazon EC2 Auto Scaling*. Amazon EC2 Auto
+Scaling User Guide. https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-scaling-target-tracking.html
+
+Amazon Web Services. (s. f.-g). *Use the Instance Metadata Service to access instance metadata*. Amazon EC2 User
+Guide. https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html
+
+AWS Academy. (2025). *Learner Lab: Guía del estudiante* [Material de curso, actualizado el 24 de junio de 2025].
+
+Bridgecrew. (s. f.). *Checkov documentation*. https://www.checkov.io/
+
+HashiCorp. (s. f.-a). *base64gzip function*. Terraform Documentation.
+https://developer.hashicorp.com/terraform/language/functions/base64gzip
+
+HashiCorp. (s. f.-b). *templatefile function*. Terraform Documentation.
+https://developer.hashicorp.com/terraform/language/functions/templatefile
+
+HashiCorp. (s. f.-c). *Tests*. Terraform Documentation. https://developer.hashicorp.com/terraform/language/tests
+
+Instituto Profesional San Sebastián. (2026a). *Evaluación sumativa U3: Automatización de infraestructura con IaC
+(IC106TICL)* [Material de curso no publicado].
+
+Instituto Profesional San Sebastián. (2026b). *Portal Operacional NexoAndes U3, revisión 0.1.2* [Material de curso no
+publicado; archivo README_U3.md].
+
+Instituto Profesional San Sebastián. (2026c). *Red Aula U3: ejemplo docente en AWS* [Material de curso no publicado;
+repositorio lab-red-aula-iac, rama feature/u3-red-aula].
+
+TFLint. (s. f.). *TFLint*. GitHub. https://github.com/terraform-linters/tflint
