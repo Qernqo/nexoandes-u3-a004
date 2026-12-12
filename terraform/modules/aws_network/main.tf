@@ -1,4 +1,5 @@
-# Módulo aws_network: VPC 10.X.0.0/16, dos subredes públicas en zonas distintas,
+# Módulo aws_network: VPC 10.X.0.0/16, dos subredes públicas en zonas fijas
+# (us-east-1a y us-east-1b, validadas por el docente para m7i-flex.large),
 # Internet Gateway y tabla de rutas (10.X.0.0/16 local; 0.0.0.0/0 -> IGW).
 # No se crea NAT Gateway: las EC2 usan IP pública + IGW para el bootstrap.
 
@@ -20,8 +21,19 @@ resource "aws_internet_gateway" "this" {
   }
 }
 
+locals {
+  # Clave estable (a, b) => { cidr, az }. Fijar la zona evita que un cambio en la
+  # lista de zonas disponibles reordene las subredes y fuerce su reemplazo.
+  subnets = {
+    for i, key in ["a", "b"] : key => {
+      cidr = var.subnet_cidrs[i]
+      az   = var.availability_zones[i]
+    }
+  }
+}
+
 resource "aws_subnet" "public" {
-  for_each = var.subnets
+  for_each = local.subnets
 
   vpc_id                  = aws_vpc.this.id
   cidr_block              = each.value.cidr
