@@ -1,0 +1,8 @@
+Retiro del bucket del state na-u3-c50-a004-tfstate-3abd12 · 2026-12-12T22:25:17Z
+Objetos/versiones antes: 
+Versiones y marcadores borrados: 42
+$ aws s3api head-bucket --bucket na-u3-c50-a004-tfstate-3abd12
+
+aws: [ERROR]: An error occurred (404) when calling the HeadBucket operation: Not Found
+exit=254 (2026-12-12T22:25:26Z)
+Buckets na-u3 restantes: 0
