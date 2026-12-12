@@ -1,17 +1,53 @@
-# Módulo aws_portal: entrada de tráfico (ALB + Target Group) y cómputo inmutable
-# (Launch Template versionada + Auto Scaling Group con Instance Refresh rolling).
+# Módulo aws_portal: entrada de tráfico (ALB + Target Group /health) y cómputo
+# (Launch Template + Auto Scaling Group con nombre estable y salud ELB).
 #
-# Controlador único del cambio: Instance Refresh del ASG. Terraform lo inicia cuando
-# cambia la versión de la Launch Template; el pipeline espera su resultado final.
+# Controladores U3 (no Terraform):
+#   - Demanda: política target tracking (módulo aws_monitoring) ajusta la capacidad deseada.
+#   - Falla:   el ASG, con salud ELB, reemplaza la instancia que el Target Group marca unhealthy.
+# Terraform administra mínimo, máximo, plantilla, salud, métricas y mantenimiento.
+
+data "aws_caller_identity" "current" {}
 
 locals {
-  # Capacidad temporal: hasta base_capacity instancias extra durante el reemplazo
-  # (launch before terminate: min_healthy 100 %, max_healthy 200 %).
-  max_capacity = var.base_capacity * 2
+  # Nombre ESTABLE del ASG: es entrada del user data. Se calcula aquí (no se lee del
+  # recurso) para no crear el ciclo Launch Template -> ASG -> Launch Template.
+  asg_name = "${var.name_prefix}-asg"
+
+  # Etapa 1 (portal_enabled = false): grupo sin instancias hasta cargar el token.
+  # Etapa 2 (portal_enabled = true): capacidad de operación.
+  effective_min_size = var.portal_enabled ? var.min_size : 0
+  effective_max_size = var.portal_enabled ? var.max_size : 0
+
+  # Configuración del Portal U3 0.1.2: TODAS las claves del README docente, sin secretos.
+  # account_id se obtiene de la identidad del llamador: nunca se escribe literal.
+  portal_u3_config = {
+    student             = var.student
+    course              = var.course
+    x                   = var.x
+    build               = var.build_ref
+    app_version         = var.portal_version
+    account_id          = data.aws_caller_identity.current.account_id
+    aws_region          = var.aws_region
+    asg_name            = local.asg_name
+    target_group_arn    = aws_lb_target_group.portal.arn
+    coord_bucket        = var.coord_bucket
+    coord_prefix        = var.coord_prefix
+    instance_limit      = 6
+    replacement_reserve = var.replacement_reserve
+    max_load_seconds    = var.max_load_seconds
+    max_cpu_percent     = var.max_cpu_percent
+    max_workers         = var.max_workers
+  }
+
+  # Artefacto docente sin modificar. La plantilla supera 16 KiB: base64gzip es obligatorio
+  # (no envolver en otro base64encode). path.root = directorio terraform/.
+  user_data_b64 = base64gzip(templatefile("${path.root}/templates/user_data_u3.sh.tpl", {
+    portal_config_b64 = base64encode(jsonencode(local.portal_u3_config))
+  }))
 
   instance_tags = merge(var.common_tags, {
     Name           = "${var.name_prefix}-ec2"
-    portal_version = var.app_version
+    portal_version = var.portal_version
     build_ref      = var.build_ref
   })
 }
@@ -22,7 +58,7 @@ locals {
 
 resource "aws_security_group" "alb" {
   name        = "${var.name_prefix}-sg-alb"
-  description = "ALB del Portal: HTTP 80 desde origenes autorizados"
+  description = "ALB del Portal: HTTP 80 solo desde las IP /32 autorizadas"
   vpc_id      = var.vpc_id
 
   tags = {
@@ -40,11 +76,12 @@ resource "aws_security_group" "ec2" {
   }
 }
 
+# El token del operador viaja por HTTP (sin certificado autorizado): solo IP /32 conocidas.
 resource "aws_vpc_security_group_ingress_rule" "alb_http" {
-  for_each = toset(var.allowed_http_cidrs)
+  for_each = toset(var.operator_cidrs)
 
   security_group_id = aws_security_group.alb.id
-  description       = "HTTP 80 hacia el ALB"
+  description       = "HTTP 80 desde origen autorizado del operador"
   ip_protocol       = "tcp"
   from_port         = 80
   to_port           = 80
@@ -69,12 +106,12 @@ resource "aws_vpc_security_group_ingress_rule" "ec2_from_alb" {
   referenced_security_group_id = aws_security_group.alb.id
 }
 
-# Salida autorizada para el bootstrap (repositorios del sistema si faltara python3).
+# Salida sin NAT (IP pública + IGW): apt (80/443), PyPI (443) y APIs AWS (443).
 resource "aws_vpc_security_group_egress_rule" "ec2_out" {
   for_each = toset(["80", "443"])
 
   security_group_id = aws_security_group.ec2.id
-  description       = "Salida ${each.value}/tcp para bootstrap y dependencias del sistema"
+  description       = "Salida ${each.value}/tcp para bootstrap y APIs AWS"
   ip_protocol       = "tcp"
   from_port         = tonumber(each.value)
   to_port           = tonumber(each.value)
@@ -106,16 +143,25 @@ resource "aws_lb_target_group" "portal" {
   vpc_id               = var.vpc_id
   deregistration_delay = 30
 
-  # /api/check devuelve 200 solo si la comprobación funcional pasa (503 si no).
+  # /health: 200 normal, 503 con la falla inyectada. 2 fallos x 10 s => unhealthy en ~20-30 s.
   health_check {
     enabled             = true
-    path                = "/api/check"
+    path                = "/health"
     protocol            = "HTTP"
     matcher             = "200"
     interval            = 10
     timeout             = 5
     healthy_threshold   = 2
     unhealthy_threshold = 2
+  }
+
+  # Afinidad por cookie del ALB: facilita que la consulta y el POST del Portal lleguen a la
+  # misma instancia (el Portal rechaza el POST si llega a otra). Requiere autorización docente.
+  # El observador (curl sin cookies) sigue midiendo el reparto real.
+  stickiness {
+    type            = "lb_cookie"
+    cookie_duration = 300
+    enabled         = var.lb_stickiness
   }
 
   tags = {
@@ -139,18 +185,28 @@ resource "aws_lb_listener" "http" {
 }
 
 # ---------------------------------------------------------------------------
-# Plantilla de cómputo versionada (imagen fijada + bootstrap + versión del Portal)
+# Plantilla de cómputo (AMI fijada + Portal U3 0.1.2 + perfil del laboratorio)
 # ---------------------------------------------------------------------------
 
 resource "aws_launch_template" "portal" {
   name                   = "${var.name_prefix}-lt"
-  description            = "Portal NexoAndes U2 ${var.app_version} build ${var.build_ref}"
+  description            = "Portal NexoAndes U3 ${var.portal_version} build ${var.build_ref}"
   image_id               = var.ami_id
   instance_type          = var.instance_type
   update_default_version = true
+  user_data              = local.user_data_b64
 
-  # El artefacto docente se entrega como user_data en base64 (límite 16 KiB).
-  user_data = base64encode(var.user_data)
+  # Perfil existente del Learner Lab (no se crea ni modifica IAM).
+  iam_instance_profile {
+    name = "LabInstanceProfile"
+  }
+
+  # Monitoreo detallado (1 min): la política evalúa la CPU cada 60 s. Sin él (5 min),
+  # una carga de 300 s no alcanzaría a evaluarse. m7i-flex no usa créditos de CPU,
+  # por eso no hay credit_specification.
+  monitoring {
+    enabled = true
+  }
 
   network_interfaces {
     associate_public_ip_address = true
@@ -182,50 +238,70 @@ resource "aws_launch_template" "portal" {
 
   tags = {
     Name           = "${var.name_prefix}-lt"
-    portal_version = var.app_version
+    portal_version = var.portal_version
     build_ref      = var.build_ref
+  }
+
+  lifecycle {
+    # Límite EC2: 16 KiB de user data antes de base64 => 21848 caracteres en base64.
+    precondition {
+      condition     = length(local.user_data_b64) <= 21848
+      error_message = "El user data comprimido supera 16 KiB (21848 caracteres en base64)."
+    }
   }
 }
 
 # ---------------------------------------------------------------------------
-# Auto Scaling Group: capacidad base fija + Instance Refresh rolling
+# Auto Scaling Group: nombre estable, salud ELB y capacidad administrada por política
 # ---------------------------------------------------------------------------
 
 resource "aws_autoscaling_group" "portal" {
-  # ADAPTACIÓN (restricción del Learner Lab): la SCP de la cuenta deniega
-  # autoscaling:StartInstanceRefresh. El controlador del cambio pasa a ser el
-  # REEMPLAZO DEL ASG: el nombre incluye la versión de la Launch Template, de modo
-  # que una versión nueva crea un ASG nuevo (create_before_destroy) en el MISMO
-  # Target Group; Terraform espera sus destinos healthy y solo entonces elimina el
-  # ASG anterior. Si el nuevo no alcanza la capacidad, el apply falla y el ASG
-  # anterior sigue atendiendo (detención automática).
-  name                = "${var.name_prefix}-asg-lt${aws_launch_template.portal.latest_version}"
-  min_size            = var.base_capacity
-  desired_capacity    = var.base_capacity
-  max_size            = local.max_capacity
+  # Nombre estable (sin versión de plantilla, sin create_before_destroy): el grupo es
+  # el mismo durante toda la unidad; la política y la salud ELB operan sobre él.
+  name                = local.asg_name
+  min_size            = local.effective_min_size
+  max_size            = local.effective_max_size
   vpc_zone_identifier = var.subnet_ids
   target_group_arns   = [aws_lb_target_group.portal.arn]
 
+  # desired_capacity NO se declara: la administra la política target tracking.
+  # Si Terraform la fijara, el siguiente apply desharía el escalamiento automático.
+  # Al pasar min_size de 0 a 2 (etapa 2), AWS sube la capacidad deseada al mínimo.
+
   health_check_type         = "ELB"
-  health_check_grace_period = 180
+  health_check_grace_period = 300
+  default_instance_warmup   = 180
 
-  # En la creación de cada ASG (cada versión): esperar destinos healthy en el ALB
-  # antes de continuar (y, por create_before_destroy, antes de eliminar el anterior).
-  min_elb_capacity          = var.base_capacity
   wait_for_capacity_timeout = "15m"
+  min_elb_capacity          = 0
 
-  # Versión explícita: cada cambio de plantilla es una versión nueva => ASG nuevo.
+  # Métricas del grupo cada minuto (panel y verificación de capacidad).
+  metrics_granularity = "1Minute"
+  enabled_metrics = [
+    "GroupDesiredCapacity",
+    "GroupInServiceInstances",
+    "GroupPendingInstances",
+    "GroupTerminatingInstances",
+    "GroupTotalInstances",
+    "GroupMinSize",
+    "GroupMaxSize",
+  ]
+
+  # Reemplazos "lanzar antes de terminar" (hasta 150 %), cubiertos por replacement_reserve.
+  instance_maintenance_policy {
+    min_healthy_percentage = 100
+    max_healthy_percentage = 150
+  }
+
+  # Sin instance_refresh: la SCP del Learner Lab deniega autoscaling:StartInstanceRefresh.
+  # Una versión nueva de la plantilla solo llega a instancias lanzadas o reemplazadas después.
   launch_template {
     id      = aws_launch_template.portal.id
     version = aws_launch_template.portal.latest_version
   }
 
-  lifecycle {
-    create_before_destroy = true
-  }
-
   dynamic "tag" {
-    for_each = merge(var.common_tags, { Name = "${var.name_prefix}-asg" })
+    for_each = merge(var.common_tags, { Name = local.asg_name })
 
     content {
       key                 = tag.key

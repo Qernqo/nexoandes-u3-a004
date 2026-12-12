@@ -1,16 +1,17 @@
-# Salidas por contexto (AWS). Permiten correlacionar código, recursos y endpoint.
+# Salidas: correlacionan código, recursos, endpoint y coordinación. Sin ID de cuenta.
 
 output "context" {
-  description = "Contexto e identidad U2 desplegados."
+  description = "Contexto e identidad U3 desplegados."
   value = {
-    proveedor   = "aws"
-    region      = var.aws_region
-    name_prefix = local.name_prefix
-    alumno      = local.student
-    curso       = var.course
-    x           = var.x
-    app_version = var.app_version
-    build_ref   = var.build_ref
+    proveedor      = "aws"
+    region         = var.aws_region
+    name_prefix    = local.name_prefix
+    alumno         = local.student
+    curso          = var.course
+    x              = var.x
+    portal_version = var.portal_version
+    build_ref      = var.build_ref
+    portal_enabled = var.portal_enabled
   }
 }
 
@@ -24,24 +25,33 @@ output "network" {
 }
 
 output "portal_endpoint" {
-  description = "Endpoint de servicio AWS: DNS del ALB (no la IP de una EC2)."
+  description = "Endpoint de servicio: DNS del ALB (acceso restringido a operator_cidrs)."
   value       = "http://${module.portal.alb_dns_name}"
 }
 
 output "compute" {
-  description = "Controlador y plantilla de cómputo."
+  description = "ASG, plantilla, Target Group y capacidad efectiva."
   value = {
     asg_name                = module.portal.asg_name
     launch_template_id      = module.portal.launch_template_id
     launch_template_version = module.portal.launch_template_version
     target_group_arn        = module.portal.target_group_arn
-    alb_arn                 = module.portal.alb_arn
-    base_capacity           = var.base_capacity
-    max_capacity            = module.portal.max_capacity
+    instance_type           = var.instance_type
+    min_size                = module.portal.min_size
+    max_size                = module.portal.max_size
+    replacement_reserve     = var.replacement_reserve
   }
 }
 
-output "user_data_bytes" {
-  description = "Tamaño del bootstrap renderizado (límite AWS: 16384 bytes antes de base64)."
-  value       = length(local.portal_aws_bootstrap)
+output "coordination" {
+  description = "Bucket y prefijo de coordinación del Portal."
+  value = {
+    bucket = module.coordination.bucket
+    prefix = module.coordination.prefix
+  }
+}
+
+output "user_data_b64_bytes" {
+  description = "Tamaño del user data base64gzip (límite EC2: 21848 caracteres = 16 KiB)."
+  value       = module.portal.user_data_b64_bytes
 }

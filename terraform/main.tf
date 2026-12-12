@@ -1,8 +1,9 @@
-# Orquestación (root) del Portal NexoAndes U2 en AWS.
-# Compone dos módulos propios: red (aws_network) y cómputo/entrada (aws_portal).
-# Azure queda fuera del alcance práctico de esta entrega (restricción documentada
-# en el README y en la bitácora de la Ficha).
+# Orquestación (root) del Portal Operacional NexoAndes U3 en AWS.
+# Módulos propios: red (aws_network), coordinación S3 (aws_coordination) y
+# entrada/cómputo (aws_portal). Azure: restricción heredada de U2 (no implementado);
+# U3 no lo afecta y no se crea código Azure.
 
+# Solo para comprobar que las zonas fijadas siguen disponibles en la cuenta.
 data "aws_availability_zones" "available" {
   state = "available"
 
@@ -13,69 +14,75 @@ data "aws_availability_zones" "available" {
 }
 
 locals {
-  # Identidad U2 (convención del curso)
+  # Identidad U3 (convención del curso)
   student     = format("a%03d", var.x)
-  name_prefix = "na-u2-${var.course}-${local.student}"
+  name_prefix = "na-u3-${var.course}-${local.student}"
 
   common_tags = {
     proyecto       = "NexoAndes"
-    fase           = "U2"
+    fase           = "U3"
     alumno         = local.student
     curso          = var.course
     proveedor      = "aws"
     gestionado_por = "terraform"
   }
 
-  # Direccionamiento U2: VPC 10.X.0.0/16, subred A 10.X.10.0/24, subred B 10.X.20.0/24
-  vpc_cidr = "10.${var.x}.0.0/16"
-  subnets = {
-    a = {
-      cidr = "10.${var.x}.10.0/24"
-      az   = data.aws_availability_zones.available.names[0]
-    }
-    b = {
-      cidr = "10.${var.x}.20.0/24"
-      az   = data.aws_availability_zones.available.names[1]
-    }
-  }
+  # Direccionamiento: VPC 10.X.0.0/16, subred A 10.X.10.0/24, subred B 10.X.20.0/24
+  vpc_cidr     = "10.${var.x}.0.0/16"
+  subnet_cidrs = ["10.${var.x}.10.0/24", "10.${var.x}.20.0/24"]
+}
 
-  # Artefacto docente: se integra sin modificar su lógica interna.
-  portal_identity = {
-    x         = var.x
-    student   = local.student
-    course    = var.course
-    build_ref = var.build_ref
+# Aviso (no bloquea el plan) si una zona fijada no figura como disponible.
+check "zonas_disponibles" {
+  assert {
+    condition     = alltrue([for az in var.availability_zones : contains(data.aws_availability_zones.available.names, az)])
+    error_message = "Alguna zona de availability_zones no está disponible en la cuenta/región."
   }
-
-  portal_aws_bootstrap = templatefile(
-    "${path.module}/templates/user_data_u2.sh.tpl",
-    merge(local.portal_identity, {
-      provider       = "aws"
-      portal_version = var.app_version
-    })
-  )
 }
 
 module "network" {
   source = "./modules/aws_network"
 
+  name_prefix        = local.name_prefix
+  vpc_cidr           = local.vpc_cidr
+  subnet_cidrs       = local.subnet_cidrs
+  availability_zones = var.availability_zones
+}
+
+module "coordination" {
+  source = "./modules/aws_coordination"
+
   name_prefix = local.name_prefix
-  vpc_cidr    = local.vpc_cidr
-  subnets     = local.subnets
 }
 
 module "portal" {
   source = "./modules/aws_portal"
 
-  name_prefix        = local.name_prefix
-  vpc_id             = module.network.vpc_id
-  subnet_ids         = values(module.network.subnet_ids)
-  ami_id             = var.ami_id
-  instance_type      = var.instance_type
-  user_data          = local.portal_aws_bootstrap
-  app_version        = var.app_version
-  build_ref          = var.build_ref
-  base_capacity      = var.base_capacity
-  allowed_http_cidrs = var.allowed_http_cidrs
-  common_tags        = local.common_tags
+  name_prefix    = local.name_prefix
+  student        = local.student
+  course         = var.course
+  x              = var.x
+  aws_region     = var.aws_region
+  vpc_id         = module.network.vpc_id
+  subnet_ids     = values(module.network.subnet_ids)
+  operator_cidrs = var.operator_cidrs
+  common_tags    = local.common_tags
+
+  ami_id         = var.ami_id
+  instance_type  = var.instance_type
+  portal_version = var.portal_version
+  build_ref      = var.build_ref
+
+  portal_enabled      = var.portal_enabled
+  min_size            = var.min_size
+  max_size            = var.max_size
+  replacement_reserve = var.replacement_reserve
+
+  max_load_seconds = var.max_load_seconds
+  max_cpu_percent  = var.max_cpu_percent
+  max_workers      = var.max_workers
+
+  coord_bucket  = module.coordination.bucket
+  coord_prefix  = module.coordination.prefix
+  lb_stickiness = var.lb_stickiness
 }
