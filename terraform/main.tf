@@ -1,6 +1,6 @@
 # Orquestación (root) del Portal Operacional NexoAndes U3 en AWS.
-# Módulos propios: red (aws_network), coordinación S3 (aws_coordination) y
-# entrada/cómputo (aws_portal). Azure: restricción heredada de U2 (no implementado);
+# Módulos propios: red (aws_network), coordinación S3 (aws_coordination),
+# entrada/cómputo (aws_portal) y monitoreo/política (aws_monitoring). Azure: restricción heredada de U2 (no implementado);
 # U3 no lo afecta y no se crea código Azure.
 
 # Solo para comprobar que las zonas fijadas siguen disponibles en la cuenta.
@@ -85,4 +85,15 @@ module "portal" {
   coord_bucket  = module.coordination.bucket
   coord_prefix  = module.coordination.prefix
   lb_stickiness = var.lb_stickiness
+}
+
+module "monitoring" {
+  source = "./modules/aws_monitoring"
+
+  name_prefix             = local.name_prefix
+  aws_region              = var.aws_region
+  asg_name                = module.portal.asg_name
+  alb_arn_suffix          = module.portal.alb_arn_suffix
+  target_group_arn_suffix = module.portal.target_group_arn_suffix
+  cpu_target              = var.cpu_target
 }

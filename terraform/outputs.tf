@@ -55,3 +55,14 @@ output "user_data_b64_bytes" {
   description = "Tamaño del user data base64gzip (límite EC2: 21848 caracteres = 16 KiB)."
   value       = module.portal.user_data_b64_bytes
 }
+
+output "monitoring" {
+  description = "Política de demanda, alarmas informativas y panel CloudWatch."
+  value = {
+    policy_name    = module.monitoring.policy_name
+    cpu_target     = var.cpu_target
+    alarm_names    = module.monitoring.alarm_names
+    dashboard_name = module.monitoring.dashboard_name
+    dashboard_url  = module.monitoring.dashboard_url
+  }
+}

@@ -150,6 +150,21 @@ variable "replacement_reserve" {
 }
 
 # ---------------------------------------------------------------------------
+# Política de demanda
+# ---------------------------------------------------------------------------
+
+variable "cpu_target" {
+  description = "Objetivo (%) de CPU promedio del grupo para la política target tracking."
+  type        = number
+  default     = 25
+
+  validation {
+    condition     = var.cpu_target >= 10 && var.cpu_target <= 90
+    error_message = "cpu_target debe estar entre 10 y 90 %."
+  }
+}
+
+# ---------------------------------------------------------------------------
 # Generador del Portal (techos del paquete; a autorizar por el docente)
 # ---------------------------------------------------------------------------
 
