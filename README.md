@@ -21,13 +21,13 @@ demostrar, con ensayos planificados y registros independientes, que:
 | `terraform/` | Root: versiones, provider, variables con validaciones, `main.tf`, salidas, `terraform.tfvars`, `.terraform.lock.hcl` (4 plataformas) |
 | `terraform/modules/aws_network` | VPC 10.4.0.0/16, subredes públicas en us-east-1a (10.4.10.0/24) y us-east-1b (10.4.20.0/24), IGW, rutas, SG por defecto cerrado |
 | `terraform/modules/aws_portal` | SG-ALB / SG-EC2, ALB + listener HTTP 80, Target Group `/health` con afinidad `lb_cookie`, Launch Template (m7i-flex.large, LabInstanceProfile, monitoreo detallado, IMDSv2, user data `base64gzip`), ASG de nombre estable |
-| `terraform/modules/aws_coordination` | Bucket S3 privado de coordinación del Portal (plan A) |
+| `terraform/modules/aws_coordination` | Bucket S3 de coordinación en Terraform (plan A, **no se usa**: ver §10) |
 | `terraform/modules/aws_monitoring` | Política target tracking (CPU 25 %), alarmas informativas sin acciones y panel CloudWatch |
 | `terraform/tests/u3_plan.tftest.hcl` | 11 pruebas IaC con `mock_provider` (sin AWS) |
 | `terraform/templates/user_data_u3.sh.tpl` | Artefacto docente del Portal U3 0.1.2 (sin modificar) |
 | `.github/workflows/infra-u3.yml` | Pipeline `infra-u3-aws`: controles → plan → aprobación (`produccion`) → apply → espera de estabilidad |
 | `.checkov.yaml`, `.yamllint` | Análisis de seguridad con omisiones justificadas; lint de YAML |
-| `scripts/` | Preflight, observadores, exportadores, analizador de ensayos, consultas independientes, limpieza, higiene y ZIP |
+| `scripts/` | Bucket de coordinación (`coord_bucket.sh`, plan B), preflight, observadores, exportadores, analizador de ensayos, consultas independientes, limpieza, higiene y ZIP |
 | `docs/` | Diagrama (`arquitectura_u3_aws.drawio` / `.png`), plan de ensayos (`plan_ensayos_u3.md`), README docente, plantilla U2 heredada |
 | `evidencias/` | Registros de preflight, observación, análisis y estado (cuenta enmascarada, sin token) |
 
@@ -106,7 +106,7 @@ condición podría provocar reemplazos duplicados. Una alarma sin acción no acr
 | Mín., máx., Launch Template, salud, gracia, calentamiento, métricas y mantenimiento | Terraform | Configuración deseada, versionada y revisada por PR |
 | Alarmas `TargetTracking-…-AlarmHigh/AlarmLow` | AWS (creadas por la política) | Se observan, no se editan |
 | Instancias concretas | ASG | Cambian por escalamiento o reemplazo |
-| Bucket de coordinación | Terraform (plan A) / pipeline con AWS CLI (plan B, solo si S3 deniega `GetBucketObjectLockConfiguration`) | Ver §10 |
+| Bucket de coordinación | Pipeline con AWS CLI (**plan B**, `scripts/coord_bucket.sh`): S3 denegó `GetBucketObjectLockConfiguration` a Terraform | Ver §10 |
 | `operator.json` | Operador, fuera del pipeline | Secreto: nunca en Git, Terraform, ZIP ni evidencias |
 
 El plan posterior a los ensayos debe decir **«No changes»**: la capacidad deseada no aparece porque no la gestiona
@@ -170,9 +170,13 @@ El plan de cada ensayo (valores, aceptación, detención y contingencia) está e
   el POST del navegador lleguen a la misma instancia; el observador sin cookies mide el reparto real.
 - **Instancia:** `m7i-flex.large` (2 vCPU, 8 GiB, sin créditos de CPU), validada por el docente en us-east-1a/1b;
   ≈ USD 0,096/h por instancia. Monitoreo detallado (1 min) para que la política evalúe una carga de 300 s.
-- **S3:** el ejemplo docente observó que la organización deniega `s3:GetBucketObjectLockConfiguration`, lectura que
-  el provider necesita para administrar `aws_s3_bucket`. Resultado en este despliegue: *pendiente de la etapa 1*
-  (plan A con Terraform; si falla, plan B: bucket por pipeline con AWS CLI y bloque `removed` sin destruir).
+- **S3 (plan B aplicado):** el ejemplo docente observó que la organización deniega
+  `s3:GetBucketObjectLockConfiguration`, lectura que el provider necesita para administrar `aws_s3_bucket`. Se intentó
+  igual con Terraform (plan A): el apply de la etapa 1 (run 49014604628, 2026-12-12) falló con ese `AccessDenied`
+  por SCP. El bucket `na-u3-c50-a004-coord-39024d` sí se creó; los bloques `removed` con `destroy = false` lo retiraron
+  del state **sin destruirlo**, y desde entonces lo administra el pipeline con `scripts/coord_bucket.sh`
+  (`ensure` en el job *Apoyos* antes del plan; `destroy` tras el `apply -destroy`, exportando antes los eventos).
+  Su nombre llega como `coord_bucket_name` desde la variable de repositorio `COORD_BUCKET`.
 - **checkov:** se corrigió lo corregible; las omisiones restantes están justificadas en `.checkov.yaml`.
 - **Azure:** no se implementó en U2; es una restricción heredada documentada y U3 no la afecta. No hay código Azure.
 

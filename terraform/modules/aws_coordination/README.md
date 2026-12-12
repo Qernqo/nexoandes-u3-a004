@@ -1,5 +1,10 @@
 # Módulo `aws_coordination` (plan A)
 
+> **Estado: no se usa.** El apply de la etapa 1 (run 49014604628, 2026-12-12) falló con `AccessDenied` en
+> `s3:GetBucketObjectLockConfiguration` (SCP del Learner Lab). Se aplicó el plan B: el root ya no llama a este módulo,
+> los bloques `removed` (`destroy = false`) retiraron el bucket del state sin borrarlo y el pipeline lo administra con
+> `scripts/coord_bucket.sh`. El código se conserva como registro del intento.
+
 Bucket S3 privado que el Portal U3 usa para coordinar los ensayos entre todas las instancias del grupo
 y conservar sus registros. Es distinto del bucket del state de Terraform.
 
