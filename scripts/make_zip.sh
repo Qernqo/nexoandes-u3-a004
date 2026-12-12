@@ -8,14 +8,14 @@ REF=${2:-HEAD}
 cd "$(git rev-parse --show-toplevel)"
 
 bash scripts/check_repo_hygiene.sh
-OUT="EVU2_${NAME}.zip"
-git archive --format=zip --prefix="EVU2_${NAME}/" -o "$OUT" "$REF"
+OUT="EVU3_${NAME}.zip"
+git archive --format=zip --prefix="EVU3_${NAME}/" -o "$OUT" "$REF"
 
 echo "Contenido de $OUT:"
 unzip -l "$OUT"
 # Listado en variable: "unzip | grep -q" con pipefail da falsos negativos (SIGPIPE al cortar grep).
 listing=$(unzip -l "$OUT")
-if grep -qE '\.tfstate|/\.terraform/|tfplan|\.pem$|\.key$|backend\.hcl$' <<<"$listing"; then
+if grep -qE '\.tfstate|/\.terraform/|tfplan|\.pem$|\.key$|backend\.hcl$|operator\.json|\.token$|\.auto\.tfvars$' <<<"$listing"; then
   echo "ERROR: el ZIP contiene archivos prohibidos"; exit 1
 fi
 grep -q '\.terraform\.lock\.hcl' <<<"$listing" || { echo "ERROR: falta .terraform.lock.hcl"; exit 1; }
