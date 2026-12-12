@@ -1,0 +1,10 @@
+# yamllint: reglas por defecto con ajustes para GitHub Actions.
+extends: default
+rules:
+  document-start: disable        # los workflows no usan '---'
+  truthy:
+    check-keys: false            # la clave 'on:' de GitHub Actions es válida
+  line-length:
+    max: 160                     # comandos largos de terraform/aws en los steps
+  comments:
+    min-spaces-from-content: 1

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
-# Falla si el repositorio versiona state, planes, directorios .terraform, claves o credenciales.
+# Falla si el repositorio versiona state, planes, directorios .terraform, claves, credenciales,
+# el token del Portal (operator.json, *.token) o variables locales (*.auto.tfvars).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 bad=0
-forbidden=$(git ls-files | grep -E '(^|/)\.terraform/|\.tfstate(\.|$)|\.tfstate\.backup$|(^|/)tfplan$|\.tfplan$|(^|/)backend\.hcl$|\.pem$|\.key$|(^|/)\.env$|(^|/)credentials$|id_rsa' || true)
+forbidden=$(git ls-files | grep -E '(^|/)\.terraform/|\.tfstate(\.|$)|\.tfstate\.backup$|(^|/)tfplan$|\.tfplan$|(^|/)backend\.hcl$|\.pem$|\.key$|(^|/)\.env$|(^|/)credentials$|id_rsa|(^|/)operator\.json$|\.token$|\.auto\.tfvars$' || true)
 if [ -n "$forbidden" ]; then
   echo "Archivos prohibidos versionados:"; echo "$forbidden"; bad=1
 fi

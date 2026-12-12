@@ -1,0 +1,55 @@
+# Configuración de checkov para el laboratorio NexoAndes U3 (AWS Academy Learner Lab).
+#
+# Regla: solo se omiten hallazgos que NO se pueden corregir dentro de las restricciones del
+# laboratorio; cada omisión tiene su justificación. Lo corregible se corrigió en el código
+# (SG por defecto cerrado CKV2_AWS_12, ciclo de vida del bucket CKV2_AWS_61, zonas fijadas
+# CKV_AWS_394). Dos omisiones puntuales van en línea en su recurso:
+#   - CKV_AWS_319 (alarmas informativas sin acciones: decisión de diseño, alerta ≠ acción).
+#   - CKV_AWS_260 (regla ALB -> EC2 por SG referenciado: falso positivo, no es 0.0.0.0/0).
+
+framework:
+  - terraform
+directory:
+  - terraform
+compact: true
+quiet: true
+
+skip-check:
+  # --- HTTPS/TLS: no hay certificado autorizado (ACM/dominio) en el Learner Lab. El token del
+  #     operador viaja por HTTP; se mitiga limitando el ALB a 1-2 IPv4 /32 (operator_cidrs).
+  - CKV_AWS_2     # Listener del ALB con HTTPS
+  - CKV_AWS_103   # Listener con TLS 1.2 o superior
+  - CKV2_AWS_20   # Redirección HTTP -> HTTPS en el ALB
+  - CKV_AWS_378   # Target Group con protocolo distinto de HTTP (TLS hasta el destino)
+
+  # --- Registros de acceso / flujo: exigirían buckets o grupos de logs adicionales (y, para
+  #     flow logs a CloudWatch, un rol IAM que el laboratorio no permite crear). Los registros
+  #     del ensayo se obtienen de CloudWatch (métricas/alarmas), actividades del ASG, eventos
+  #     del Portal y observadores propios.
+  - CKV_AWS_91    # Access logs del ALB
+  - CKV_AWS_18    # Server access logging del bucket S3
+  - CKV2_AWS_11   # VPC flow logs
+
+  # --- WAF: servicio fuera del alcance y presupuesto del laboratorio; el ALB ya está
+  #     restringido a las IP /32 del operador por Security Group.
+  - CKV2_AWS_28   # WAF en ALB público
+
+  # --- KMS CMK: SSE-S3 (AES256) cifra en reposo; una CMK propia requiere políticas de clave
+  #     y permisos que el perfil del laboratorio no administra.
+  - CKV_AWS_145   # S3 cifrado con KMS
+
+  # --- Replicación entre regiones: bucket efímero de coordinación del ensayo; los eventos se
+  #     exportan como artifact antes de destruir. Replicar exigiría un rol IAM.
+  - CKV_AWS_144   # Replicación entre regiones del bucket
+
+  # --- Notificaciones de eventos S3: no hay consumidor; el Portal lee el bucket directamente.
+  - CKV2_AWS_62   # Event notifications del bucket
+
+  # --- IP pública en EC2 y subredes públicas: sin NAT Gateway (costo/alcance), el bootstrap
+  #     sale por IP pública + Internet Gateway. El SG de EC2 solo admite 80 desde el SG del ALB.
+  - CKV_AWS_88    # EC2 sin IP pública (Launch Template)
+  - CKV_AWS_130   # Subredes sin IP pública por defecto
+
+  # --- Deletion protection del ALB: laboratorio efímero que se destruye por pipeline al cierre
+  #     (E08); la protección impediría el destroy autorizado.
+  - CKV_AWS_150   # Deletion protection del ALB

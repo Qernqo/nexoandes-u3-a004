@@ -47,6 +47,7 @@ resource "aws_autoscaling_policy" "cpu_target" {
 # ---------------------------------------------------------------------------
 
 resource "aws_cloudwatch_metric_alarm" "unhealthy_hosts" {
+  #checkov:skip=CKV_AWS_319:Alarma informativa sin acciones por diseño (alerta, no acción; la reparación la hace la salud ELB del ASG)
   alarm_name        = local.alarm_unhealthy_name
   alarm_description = "Informativa (sin acción): al menos un destino unhealthy durante 1 min. La reparación la hace el ASG con salud ELB."
 
@@ -66,6 +67,7 @@ resource "aws_cloudwatch_metric_alarm" "unhealthy_hosts" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "target_5xx" {
+  #checkov:skip=CKV_AWS_319:Alarma informativa sin acciones por diseño (alerta, no acción; la reparación la hace la salud ELB del ASG)
   alarm_name        = local.alarm_5xx_name
   alarm_description = "Informativa (sin acción): al menos una respuesta 5XX de los destinos en 1 min."
 
