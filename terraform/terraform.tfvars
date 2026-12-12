@@ -23,7 +23,7 @@ lb_stickiness  = true
 # --- Capacidad ---
 # Etapa 1 (preparación): false => ASG min = max = 0, sin instancias hasta cargar el token.
 # Etapa 2 (operación):   true  => min_size / max_size (cambio por PR, Fase F).
-portal_enabled      = false
+portal_enabled      = true
 min_size            = 2
 max_size            = 3
 replacement_reserve = 2 # 3 + 2 = 5 <= 6
