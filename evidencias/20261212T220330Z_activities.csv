@@ -1,0 +1,3 @@
+actividad_id,inicio_utc,fin_utc,estado,progreso,descripcion,causa
+"02a689b1-0240-1ee8-0fd3-7e31973f8459","2026-12-12T21:55:00Z","2026-12-12T21:58:05Z","Successful","100","Launching a new EC2 instance: i-02c4d25089cccf05a","At 2026-12-12T21:54:58Z an instance was launched in response to an unhealthy instance needing to be replaced."
+"ea0689b1-0dc1-307c-100a-0b6ecbe3cda7","2026-12-12T21:58:08Z","2026-12-12T21:59:21Z","Successful","100","Terminating EC2 instance: i-01f692e53ae5990bd","At 2026-12-12T21:58:08Z an instance was taken out of service in response to an ELB system health check failure."

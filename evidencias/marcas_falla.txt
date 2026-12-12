@@ -1,0 +1,11 @@
+Ensayo de falla U3 · marcas manuales (UTC)
+trial_id=0c02cebf-d7d0-4e77-9f68-071e349881ff
+t0=2026-12-12T21:53:37Z   # injected_utc del evento fault_injected (respuesta del Portal: started_utc 21:53:37)
+afectada=i-01f692e53ae5990bd (us-east-1a)
+gracia: lanzamiento de la afectada terminado (InService) 2026-12-12T20:23:13Z según actividad del ASG (> 300 s)
+preflight=GO 2026-12-12T21:51:34Z (sesión estimada 74 min)
+observadores: observe_http y observe_aws desde ≈ 21:51:42Z
+intervencion_manual=ninguna
+cierre_portal=2026-12-12T22:03:05Z   # CIERRE VERIFICADO (evento de cierre)
+sustituta=i-02c4d25089cccf05a (us-east-1a)
+t6=2026-12-12T21:59:26Z   # wait_removed.sh

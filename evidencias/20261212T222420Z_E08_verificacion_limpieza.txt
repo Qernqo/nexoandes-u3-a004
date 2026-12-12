@@ -1,0 +1,50 @@
+Comprobación de limpieza AWS | prefijo na-u3-c50-a004 | 2026-12-12T22:24:20Z
+
+== Región us-east-1
+[us-east-1] EC2 no terminadas (na-u3-c50-a004-ec2) ELIMINADO
+[us-east-1] Auto Scaling Group na-u3-c50-a004-asg ELIMINADO
+[us-east-1] Política de escalamiento          ELIMINADO
+[us-east-1] Launch Template                    ELIMINADO
+[us-east-1] Application Load Balancer          ELIMINADO
+[us-east-1] Target Group                       ELIMINADO
+[us-east-1] Security Groups                    ELIMINADO
+[us-east-1] VPC                                ELIMINADO
+[us-east-1] Subredes                           ELIMINADO
+[us-east-1] Internet Gateway                   ELIMINADO
+[us-east-1] Volúmenes EBS del Portal          ELIMINADO
+[us-east-1] ENI del Portal                     ELIMINADO
+[us-east-1] Alarmas de la política (TargetTracking) ELIMINADO
+[us-east-1] Alarmas informativas               ELIMINADO
+[us-east-1] Panel CloudWatch                   ELIMINADO
+
+== Región us-west-2
+[us-west-2] EC2 no terminadas (na-u3-c50-a004-ec2) ELIMINADO
+[us-west-2] Auto Scaling Group na-u3-c50-a004-asg ELIMINADO
+[us-west-2] Política de escalamiento          ELIMINADO
+[us-west-2] Launch Template                    ELIMINADO
+[us-west-2] Application Load Balancer          ELIMINADO
+[us-west-2] Target Group                       ELIMINADO
+[us-west-2] Security Groups                    ELIMINADO
+[us-west-2] VPC                                ELIMINADO
+[us-west-2] Subredes                           ELIMINADO
+[us-west-2] Internet Gateway                   ELIMINADO
+[us-west-2] Volúmenes EBS del Portal          ELIMINADO
+[us-west-2] ENI del Portal                     ELIMINADO
+[us-west-2] Alarmas de la política (TargetTracking) ELIMINADO
+[us-west-2] Alarmas informativas               ELIMINADO
+[us-west-2] Panel CloudWatch                   ELIMINADO
+
+== S3 (global)
+Bucket de coordinación na-u3-c50-a004-coord-* ELIMINADO
+
+Consulta complementaria por tags (alumno=a004, fase=U3). La API de etiquetas puede
+mostrar por unos minutos recursos ya eliminados; prevalecen las consultas anteriores.
+arn:aws:ec2:us-east-1:********9245:security-group-rule/sgr-0d15aef323eb9e648	arn:aws:ec2:us-east-1:********9245:network-interface/eni-08667226c4503e1d2	arn:aws:ec2:us-east-1:********9245:volume/vol-0af5487bda7457450	arn:aws:s3:::na-u3-c50-a004-tfstate-3abd12	arn:aws:ec2:us-east-1:********9245:security-group-rule/sgr-0b001374d20cc67b1	arn:aws:ec2:us-east-1:********9245:instance/i-02c4d25089cccf05a	arn:aws:ec2:us-east-1:********9245:network-interface/eni-02e9a231c3ea0f098	arn:aws:ec2:us-east-1:********9245:security-group/sg-08ea0cf28664d87ba	arn:aws:ec2:us-east-1:********9245:volume/vol-0868583652bb29278	arn:aws:ec2:us-east-1:********9245:security-group-rule/sgr-04f6874a67f81c5b3	arn:aws:ec2:us-east-1:********9245:volume/vol-05ffe87b091959208	arn:aws:ec2:us-east-1:********9245:volume/vol-0fb11e41a74fa4988	arn:aws:ec2:us-east-1:********9245:network-interface/eni-08856a3e4eb914572	arn:aws:ec2:us-east-1:********9245:network-interface/eni-091cf6b03c18ba0dd	arn:aws:ec2:us-east-1:********9245:security-group-rule/sgr-05999a0fe2c4f26b4	arn:aws:ec2:us-east-1:********9245:instance/i-01f692e53ae5990bd	arn:aws:ec2:us-east-1:********9245:instance/i-0ee0eb9c0152911b3	arn:aws:ec2:us-east-1:********9245:instance/i-07964f278665379d2	arn:aws:ec2:us-east-1:********9245:security-group-rule/sgr-0a1329cd28159c722
+
+RESULTADO: sin recursos evaluados presentes (2026-12-12T22:25:04Z)
+
+== Inventario final EC2 no terminadas por región (2026-12-12T22:25:04Z)
+-- us-east-1: 0 instancias
+   ASG: 0
+-- us-west-2: 0 instancias
+   ASG: 0

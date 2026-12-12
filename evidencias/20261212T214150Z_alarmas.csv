@@ -1,0 +1,5 @@
+utc,alarma,tipo,de,a,resumen
+"2026-12-12T21:12:05Z","TargetTracking-na-u3-c50-a004-asg-AlarmLow-cbc0b35a-b08e-43ed-9580-41f77ca31bbd","AlarmLow","ALARM","OK","Alarm updated from ALARM to OK"
+"2026-12-12T21:14:41Z","TargetTracking-na-u3-c50-a004-asg-AlarmHigh-9c4952fb-2606-4a1c-826d-6ff63e3df550","AlarmHigh","OK","ALARM","Alarm updated from OK to ALARM"
+"2026-12-12T21:17:41Z","TargetTracking-na-u3-c50-a004-asg-AlarmHigh-9c4952fb-2606-4a1c-826d-6ff63e3df550","AlarmHigh","ALARM","OK","Alarm updated from ALARM to OK"
+"2026-12-12T21:31:05Z","TargetTracking-na-u3-c50-a004-asg-AlarmLow-cbc0b35a-b08e-43ed-9580-41f77ca31bbd","AlarmLow","OK","ALARM","Alarm updated from OK to ALARM"

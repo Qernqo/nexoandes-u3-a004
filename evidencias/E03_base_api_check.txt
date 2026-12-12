@@ -1,0 +1,7 @@
+Base operativa U3 · /api/check desde el observador (misma IP pública del operador) · 2026-12-12T20:23:51Z · http://na-u3-c50-a004-alb-1783654157.us-east-1.elb.amazonaws.com
+HTTP 200 {"response_utc":"2026-12-12T20:23:52+00:00","functional":true,"app_version":"u3-0.1.2","build":"070f55c","student":"a004","course":"c50","x":4,"id":"i-07964f278665379d2","az":"us-east-1b","ip":"10.4.20.107"}
+HTTP 200 {"response_utc":"2026-12-12T20:23:54+00:00","functional":true,"app_version":"u3-0.1.2","build":"070f55c","student":"a004","course":"c50","x":4,"id":"i-07964f278665379d2","az":"us-east-1b","ip":"10.4.20.107"}
+HTTP 200 {"response_utc":"2026-12-12T20:23:57+00:00","functional":true,"app_version":"u3-0.1.2","build":"070f55c","student":"a004","course":"c50","x":4,"id":"i-01f692e53ae5990bd","az":"us-east-1a","ip":"10.4.10.232"}
+HTTP 200 {"response_utc":"2026-12-12T20:23:59+00:00","functional":true,"app_version":"u3-0.1.2","build":"070f55c","student":"a004","course":"c50","x":4,"id":"i-01f692e53ae5990bd","az":"us-east-1a","ip":"10.4.10.232"}
+HTTP 200 {"response_utc":"2026-12-12T20:24:01+00:00","functional":true,"app_version":"u3-0.1.2","build":"070f55c","student":"a004","course":"c50","x":4,"id":"i-07964f278665379d2","az":"us-east-1b","ip":"10.4.20.107"}
+HTTP 200 {"response_utc":"2026-12-12T20:24:04+00:00","functional":true,"app_version":"u3-0.1.2","build":"070f55c","student":"a004","course":"c50","x":4,"id":"i-07964f278665379d2","az":"us-east-1b","ip":"10.4.20.107"}
