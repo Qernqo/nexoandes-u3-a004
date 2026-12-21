@@ -57,8 +57,8 @@ run "et_nombre_asg_y_plantilla" {
   }
 
   assert {
-    condition     = length(module.portal.user_data_parts) == 2 && startswith(module.portal.user_data_parts[0], "cloud-config: drop-in")
-    error_message = "El paquete et debe entregarse como multipart: drop-in de permisos del venv + plantilla sin modificar."
+    condition     = length(module.portal.user_data_parts) == 2 && startswith(module.portal.user_data_parts[0], "envoltorio: drop-in")
+    error_message = "El paquete et debe entregarse con el envoltorio: drop-in de permisos del venv + plantilla sin modificar."
   }
 
   assert {
