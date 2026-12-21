@@ -53,49 +53,41 @@ locals {
     portal_config_b64 = base64encode(jsonencode(local.portal_config))
   })
 
-  # ADAPTACIÓN DEL EXAMEN (restricción del paquete ET 1.0.0, 2026-12-21, run 50711460265):
-  # el bootstrap ET crea /opt/nexoandes/venv como root con umask 027 y, a diferencia de U3 0.1.2,
-  # no da al grupo nexoandes permiso para recorrerlo. systemd no puede ejecutar el intérprete
-  # (status=203/EXEC, «Permission denied») y la instancia nunca queda healthy.
-  # Sin modificar la plantilla, se entrega a cloud-init un mensaje multipart: primero un cloud-config
-  # que escribe un drop-in de systemd (antes de que corra el script) y luego la plantilla docente tal
-  # cual. El drop-in reproduce las dos líneas de U3 0.1.2 como ExecStartPre con privilegios ("+"),
-  # en cada arranque del servicio. Solo se aplica al paquete et.
-  venv_dropin_cloud_config = <<-EOT
-    #cloud-config
-    write_files:
-      - path: /etc/systemd/system/nexoandes-et.service.d/10-permisos-venv.conf
-        owner: root:root
-        permissions: '0644'
-        content: |
-          # Adaptación del examen: permisos del venv (equivalente a U3 0.1.2).
-          [Service]
-          ExecStartPre=+/bin/sh -c 'chgrp -R nexoandes /opt/nexoandes/venv && chmod -R g+rX /opt/nexoandes/venv'
+  # ADAPTACIÓN DEL EXAMEN (restricción del paquete ET 1.0.0, 2026-12-21).
+  # 1) Run 50711460265: el bootstrap ET crea /opt/nexoandes/venv como root:root 0750 (umask 027) y, a
+  #    diferencia de U3 0.1.2, no da acceso al grupo nexoandes: el servicio falla con status=203/EXEC.
+  # 2) Run 50715311863: el primer arreglo (multipart MIME) falló porque cloud-init 26.2 vuelve a codificar
+  #    las partes MIME sin base64 con raw-unicode-escape y corrompe los caracteres no ASCII de la plantilla
+  #    (UnicodeEncodeError, surrogates). El user data plano no tiene ese problema.
+  # Solución: user data plano con un ENVOLTORIO solo ASCII que (a) escribe un drop-in de systemd con
+  # ExecStartPre=+ (las mismas dos líneas de U3 0.1.2) y (b) decodifica la plantilla docente renderizada,
+  # guardada como base64(gzip), y la ejecuta con exec. La plantilla llega byte a byte sin modificar.
+  # Solo para el paquete et; u3 se entrega como siempre.
+  et_wrapper = <<-EOT
+    #!/bin/bash
+    # NexoAndes - envoltorio del examen para el paquete ET 1.0.0 (plantilla docente sin modificar).
+    set -euo pipefail
+    install -d -m 0755 /etc/systemd/system/nexoandes-et.service.d
+    cat > /etc/systemd/system/nexoandes-et.service.d/10-permisos-venv.conf <<'DROPIN'
+    # Adaptacion del examen: permisos del venv (equivalente a U3 0.1.2).
+    [Service]
+    ExecStartPre=+/bin/sh -c 'chgrp -R nexoandes /opt/nexoandes/venv && chmod -R g+rX /opt/nexoandes/venv'
+    DROPIN
+    install -d -m 0700 /var/lib/nexoandes-bootstrap
+    base64 -d > /var/lib/nexoandes-bootstrap/user_data_et.sh.gz <<'PAQUETE'
+    ${base64gzip(local.portal_script)}
+    PAQUETE
+    gunzip -f /var/lib/nexoandes-bootstrap/user_data_et.sh.gz
+    chmod 0700 /var/lib/nexoandes-bootstrap/user_data_et.sh
+    exec /var/lib/nexoandes-bootstrap/user_data_et.sh
   EOT
 
-  mime_boundary = "==NEXOANDES-ET-PARTES=="
   user_data_parts = var.portal_package == "et" ? [
-    "cloud-config: drop-in de permisos del venv",
-    "shellscript: user_data_et.sh.tpl (sin modificar)",
-  ] : ["shellscript: user_data_${var.portal_package}.sh.tpl (sin modificar)"]
+    "envoltorio: drop-in de permisos del venv",
+    "plantilla: user_data_et.sh.tpl (sin modificar, base64+gzip, exec)",
+  ] : ["plantilla: user_data_${var.portal_package}.sh.tpl (sin modificar)"]
 
-  user_data_raw = var.portal_package == "et" ? join("\n", [
-    "Content-Type: multipart/mixed; boundary=\"${local.mime_boundary}\"",
-    "MIME-Version: 1.0",
-    "",
-    "--${local.mime_boundary}",
-    "Content-Type: text/cloud-config; charset=\"utf-8\"",
-    "Content-Disposition: attachment; filename=\"10-permisos-venv.cfg\"",
-    "",
-    local.venv_dropin_cloud_config,
-    "--${local.mime_boundary}",
-    "Content-Type: text/x-shellscript; charset=\"utf-8\"",
-    "Content-Disposition: attachment; filename=\"user_data_et.sh\"",
-    "",
-    local.portal_script,
-    "--${local.mime_boundary}--",
-    "",
-  ]) : local.portal_script
+  user_data_raw = var.portal_package == "et" ? local.et_wrapper : local.portal_script
 
   # La plantilla supera 16 KiB: base64gzip es obligatorio (no envolver en otro base64encode).
   user_data_b64 = base64gzip(local.user_data_raw)
