@@ -34,6 +34,11 @@ Todas las horas son UTC del 2026-12-21. Las ejecuciones son runs de GitHub Actio
 | 03:48:40 | Solicitud de falla **rechazada** por el Portal (confirmación incorrecta); no hubo inyección | Respuesta del Portal |
 | 03:50–03:59 | **Ensayo de falla** `a041489e-…`: A `i-00ab9e8f533f2d821` → B `i-088c69e81d1ffe5c3`, t1 26 s, t5 2 min 37 s. ACEPTADO | `evidencias/analisis_falla_et.md` |
 | ~04:00 | Plan posterior: «No changes» | Run `50724859633` · `docs/examen/coherencia_post.md` |
+| 04:04 | Ensayo de falla cerrado (`CIERRE VERIFICADO`); `trial: null` | `evidencias/analisis_falla_et.md` |
+| 04:16 | Estado final antes de la limpieza: 2 instancias `et`/`92c930e` (`i-088c69e81d1ffe5c3`, `i-0d12ed9d819fd5722`), 6/6 `/api/check` 200 | `evidencias/20261221T041615Z_E07_antes_de_limpieza_estado.txt` |
+| 04:19–04:25 | **Destroy autorizado** por pipeline: «0 to add, 0 to change, 24 to destroy» → «24 destroyed»; 7 eventos exportados; bucket de coordinación eliminado (04:24:34); `verify_cleanup.sh` sin recursos | Run `50727265021` |
+| 04:26 | Verificación independiente desde la VM: sin recursos; 0 EC2 y 0 ASG en us-east-1 y us-west-2 | `evidencias/20261221T042800Z_E07_limpieza_verificada.txt` |
+| 04:28:02 | Bucket del state del examen eliminado (58 objetos versionados); `head-bucket` → 404 | Ídem |
 
 ## 2. Restricciones y decisiones
 
@@ -45,6 +50,7 @@ Todas las horas son UTC del 2026-12-21. Las ejecuciones son runs de GitHub Actio
 | Límite de 6 EC2 con un grupo en bucle de reemplazo | Riesgo de superar el límite | Suspender `Launch`/`ReplaceUnhealthy` en el grupo fallido | Nunca se superaron 6 EC2 |
 | Grupo fallido *tainted* con el mismo nombre que el siguiente intento | El apply siguiente fallaría por nombre duplicado; otro nombre llevaría a 7 EC2 | Retirar el grupo fallido (contingencia manual registrada) antes del merge | El apply resolvió el *deposed* sin editar el state |
 | Sesión del Learner Lab | 1 h 30 min restantes antes de los ensayos | Start Lab durante la observación de la demanda | Sesión hasta ~07:15 UTC |
+| Residuo preexistente `nexoandes-tfstate-04-ejau7dab` (state de una unidad anterior, sin objetos vigentes) | Ninguno sobre el examen | No modificarlo: es ajeno a esta ejecución; queda documentado | Pendiente de decisión del operador fuera del examen |
 
 **Continuidad durante los tres intentos:** de 01:59 a 03:06, 2026 de 2026 respuestas HTTP 200 y como mínimo 2 destinos healthy en las 270 muestras (`evidencias/analisis_actualizacion_et_periodo_completo.md`). El servicio no se interrumpió.
 
