@@ -1,5 +1,7 @@
 # Pipeline de infraestructura NexoAndes U3 (AWS).
 #   controles -> plan -> autorización (environment "produccion") -> apply -> espera de estabilidad
+#   Examen Transversal: si el apply cambia el nombre del ASG (asg_release), en lugar de la espera de
+#   estabilidad se sigue el reemplazo de ASG hasta que el grupo anterior desaparezca (follow_replacement.sh).
 #
 # Disparadores:
 #   - pull_request a main: controles + plan especulativo (revisión del cambio).
@@ -229,7 +231,7 @@ jobs:
           terraform show -no-color tfplan | sed "s/$ACC/****${ACC: -4}/g" > plan.txt
           {
             REF="${{ steps.ref.outputs.build_ref }}"
-            echo "## Plan U3 — commit \`${GITHUB_SHA::7}\` — build_ref \`$REF\`${MODE:+ — DESTROY}"
+            echo "## Plan — commit \`${GITHUB_SHA::7}\` — build_ref \`$REF\`${MODE:+ — DESTROY}"
             echo ""
             if [ "$code" -eq 0 ]; then echo "**No changes.** La infraestructura coincide con el código."; echo ""; fi
             echo "| Recurso | Acción |"
@@ -304,19 +306,30 @@ jobs:
             -backend-config="encrypt=true" \
             -backend-config="use_lockfile=true"
 
-      - name: Contexto del despliegue (desde terraform.tfvars)
+      - name: Contexto del despliegue (desde terraform.tfvars y grupos existentes)
         id: ctx
         working-directory: terraform
         run: |
           X=$(sed -nE 's/^x *= *([0-9]+).*/\1/p' terraform.tfvars)
           COURSE=$(sed -nE 's/^course *= *"([^"]+)".*/\1/p' terraform.tfvars)
           ENABLED=$(sed -nE 's/^portal_enabled *= *(true|false).*/\1/p' terraform.tfvars)
+          RELEASE=$(sed -nE 's/^asg_release *= *"([^"]*)".*/\1/p' terraform.tfvars)
+          VERSION=$(sed -nE 's/^portal_version *= *"([^"]+)".*/\1/p' terraform.tfvars)
           STUDENT=$(printf 'a%03d' "$X")
+          PREFIX="na-u3-$COURSE-$STUDENT"
+          ASG="$PREFIX-asg${RELEASE:+-$RELEASE}"
+          # Grupo existente ANTES del apply con otro nombre => el apply hará un reemplazo de ASG.
+          # shellcheck source=/dev/null
+          source ../scripts/lib.sh
+          PREV=$(asg_names "$PREFIX" | grep -vxF "$ASG" | tail -n 1 || true)
           {
-            echo "prefix=na-u3-$COURSE-$STUDENT"
+            echo "prefix=$PREFIX"
             echo "portal_enabled=${ENABLED:-false}"
+            echo "portal_version=${VERSION:-?}"
+            echo "asg_name=$ASG"
+            echo "asg_prev=$PREV"
           } >> "$GITHUB_OUTPUT"
-          echo "Prefijo na-u3-$COURSE-$STUDENT | portal_enabled=${ENABLED:-false}"
+          echo "Prefijo $PREFIX | portal_enabled=${ENABLED:-false} | versión ${VERSION:-?} | ASG destino $ASG | ASG previo ${PREV:-ninguno}"
 
       - name: Exportar eventos del Portal antes de destruir (sin operator.json)
         if: inputs.operation == 'destroy'
@@ -358,8 +371,16 @@ jobs:
           if-no-files-found: warn
           retention-days: 30
 
+      - name: Seguimiento del reemplazo de ASG (grupo anterior ausente y destinos solo del nuevo)
+        if: inputs.operation != 'destroy' && steps.ctx.outputs.portal_enabled == 'true' && steps.ctx.outputs.asg_prev != ''
+        run: |
+          bash scripts/follow_replacement.sh "${{ steps.ctx.outputs.prefix }}" \
+            "${{ steps.ctx.outputs.asg_prev }}" "${{ steps.ctx.outputs.asg_name }}" 15 1200 | tee follow_replacement.log
+
       - name: Espera de estabilidad por API (grupo y destinos healthy)
         if: inputs.operation != 'destroy' && steps.ctx.outputs.portal_enabled == 'true'
+        env:
+          ASG_NAME: ${{ steps.ctx.outputs.asg_name }}
         run: bash scripts/wait_stable.sh "${{ steps.ctx.outputs.prefix }}" 1200 | tee wait_stable.log
 
       - name: Resumen del despliegue
@@ -369,14 +390,21 @@ jobs:
           COMPUTE=$(terraform output -json compute)
           if [ "${{ steps.ctx.outputs.portal_enabled }}" = "true" ]; then ETAPA="2 (operación)"; else ETAPA="1 (preparación, capacidad 0)"; fi
           {
-            echo "## Resultado U3 — etapa $ETAPA"
+            echo "## Resultado — versión ${{ steps.ctx.outputs.portal_version }} — etapa $ETAPA"
             echo "- Endpoint: $(terraform output -raw portal_endpoint)"
+            echo "- Paquete: $(jq -r '.portal_package + " · versión " + .portal_version' <<<"$COMPUTE") · build_ref ${{ needs.plan.outputs.build_ref }}"
             echo "- ASG: $(jq -r '"\(.asg_name) (mín \(.min_size) · máx \(.max_size)) · LT v\(.launch_template_version)"' <<<"$COMPUTE")"
+            if [ -n "${{ steps.ctx.outputs.asg_prev }}" ]; then
+              echo "- Reemplazo de ASG: ${{ steps.ctx.outputs.asg_prev }} → ${{ steps.ctx.outputs.asg_name }}"
+            fi
             echo "- Coordinación: $(terraform output -json coordination | jq -r '.bucket + " · " + .prefix')"
             echo "- Panel: $(terraform output -json monitoring | jq -r '.dashboard_name')"
             echo ""
             echo "**Verificación HTTP:** el ALB solo admite la IP del operador;"
             echo "\`/api/check\` se comprueba desde el observador (observe_http.sh), no desde el runner."
+            if [ -f ../follow_replacement.log ]; then
+              echo '```'; grep -E '^ +u[1-5] |muestras:|RESULTADO' ../follow_replacement.log; echo '```'
+            fi
             if [ -f ../wait_stable.log ]; then echo '```'; tail -n 12 ../wait_stable.log; echo '```'; fi
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -391,6 +419,8 @@ jobs:
           name: registros-apply-${{ github.run_id }}
           path: |
             apply.log
+            follow_replacement.log
+            evidencias/*_reemplazo*
             wait_stable.log
             verify_cleanup.log
             coord_bucket_destroy.log
