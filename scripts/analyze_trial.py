@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""Analizador de ensayos U3 (Python 3, solo biblioteca estándar).
+"""Analizador de la actualización y los ensayos (U3 / Examen Transversal; Python 3, solo biblioteca estándar).
 
-Lee los registros de los observadores y del proveedor y reconstruye la cronología del ensayo:
+Lee los registros de los observadores y del proveedor y reconstruye la cronología:
+
+  update: u1 grupo nuevo observado, u2 primer destino nuevo healthy, u3 dos destinos nuevos healthy,
+          u4 primer destino base en draining o retirado, u5 grupo base ausente y destinos solo del grupo
+          nuevo. Mínimo de destinos healthy por muestra, respuestas no 200 / functional=false,
+          coexistencia de versiones, distribución por versión y backend, versión final y huecos.
 
   demand: d0 inicio de carga, d1 CPU promedio > objetivo, d2 AlarmHigh en ALARM,
           d3 actividad "Launching", d4 destino nuevo healthy, d5 fin de carga,
@@ -14,6 +19,8 @@ Los criterios de aceptación se pasan por CLI (valores del plan autorizado); el 
 los inventa. Emite Markdown con veredicto ACEPTADO / NO ACEPTADO.
 
 Ejemplos:
+  analyze_trial.py --mode update --http evidencias/X_actualizacion_http.csv --aws evidencias/X_actualizacion_aws.csv \
+      --expected-version et --expected-build 1a2b3c4 --out evidencias/analisis_actualizacion.md
   analyze_trial.py --mode demand --http evidencias/X_demanda_http.csv --aws evidencias/X_demanda_aws.csv \
       --activities evidencias/X_activities.csv --d0 2026-12-13T14:05:10Z --d5 2026-12-13T14:10:10Z \
       --out evidencias/analisis_demanda.md
@@ -97,6 +104,24 @@ def group_state(row, iid):
         if p[0] == iid:
             return p[1] if len(p) > 1 else ''
     return None
+
+
+def group_of(row, iid):
+    """Grupo (sufijo tras el prefijo, p. ej. 'asg' o 'asg-et') de una instancia según instancias_grupo."""
+    for p in parse_pairs(row.get('instancias_grupo')):
+        if p[0] == iid:
+            return p[1] if len(p) > 1 else ''
+    return None
+
+
+def groups_in(row):
+    """Nombres cortos de los grupos presentes en la muestra (columna grupos: nombre:deseada:inservice:healthy)."""
+    return [p[0] for p in parse_pairs(row.get('grupos'))]
+
+
+def tg_group_pairs(row):
+    """[(id, estado, grupo)] desde tg_grupo."""
+    return [(p[0], p[1] if len(p) > 1 else '', p[2] if len(p) > 2 else '') for p in parse_pairs(row.get('tg_grupo'))]
 
 
 def tg_state(row, iid):
@@ -521,13 +546,168 @@ def analyze_fault(tr):
 
 
 # ---------------------------------------------------------------------------
+# Modo actualización (reemplazo de ASG)
+# ---------------------------------------------------------------------------
+
+def analyze_update(tr):
+    a = tr.a
+    rep = Report()
+    if not a.expect_version or not a.expect_build:
+        sys.exit('--expected-version y --expected-build son obligatorios en modo update')
+    ws, we = ts(a.window_start), ts(a.window_end)
+    http_all = [r for r in tr.http if r['_t']]
+    aws_all = [r for r in tr.aws if r['_t']]
+    if not aws_all:
+        sys.exit('El registro AWS está vacío')
+    ws = ws or min([r['_t'] for r in aws_all] + [r['_t'] for r in http_all])
+    we = we or max([r['_t'] for r in aws_all] + [r['_t'] for r in http_all])
+    http = [r for r in http_all if ws <= r['_t'] <= we]
+    aws = [r for r in aws_all if ws <= r['_t'] <= we]
+
+    # grupos: el nuevo es el presente en la última muestra; el base, cualquier otro observado
+    final_groups = groups_in(aws[-1]) if aws else []
+    new_g = a.new_group or (final_groups[-1] if final_groups else '')
+    base_groups = sorted({g for r in aws for g in groups_in(r)} - {new_g})
+    new_ids = {iid for r in aws for iid, *_ in [p for p in parse_pairs(r.get('instancias_grupo'))]
+               if group_of(r, iid) == new_g}
+
+    def healthy_new(r):
+        return sum(1 for i, st, g in tg_group_pairs(r) if st == 'healthy' and g == new_g)
+
+    u1 = next((r['_t'] for r in aws if new_g in groups_in(r)), None)
+    u2 = next((r['_t'] for r in aws if healthy_new(r) >= 1), None)
+    u3 = next((r['_t'] for r in aws if healthy_new(r) >= 2), None)
+    base_ids = {i for r in aws for i, st, g in tg_group_pairs(r) if g in base_groups}
+    u4 = None
+    for r in aws:
+        if u3 and r['_t'] >= u3:
+            present = {i for i, st, g in tg_group_pairs(r)}
+            if any(st == 'draining' and g in base_groups for i, st, g in tg_group_pairs(r)) or (base_ids - present):
+                u4 = r['_t']
+                break
+
+    def only_new(r):
+        pairs = tg_group_pairs(r)
+        return (groups_in(r) == [new_g] and pairs and all(g == new_g and st == 'healthy' for i, st, g in pairs))
+    u5 = None
+    for i, r in enumerate(aws):
+        if only_new(r) and all(only_new(x) for x in aws[i:]):
+            u5 = r['_t']
+            break
+
+    # destinos healthy por muestra
+    hs = [(r['_t'], int(num(r.get('tg_healthy')) or 0)) for r in aws if num(r.get('tg_healthy')) is not None]
+    min_h = min((h for _, h in hs), default=None)
+    low = [(t, h) for t, h in hs if h < a.min_healthy]
+
+    # HTTP en la ventana
+    def ok(r):
+        return r.get('http_code') == '200' and r.get('functional') == 'true'
+    bad = [r for r in http if not ok(r)]
+    ident_wrong = [r for r in http if ok(r) and (
+        r.get('student') != a.expect_student or r.get('course') != a.expect_course or r.get('x') != str(a.expect_x))]
+    first_new = next((r['_t'] for r in http if ok(r) and r.get('app_version') == a.expect_version), None)
+    last_base = None
+    for r in http:
+        if ok(r) and r.get('app_version') == a.base_version:
+            last_base = r['_t']
+    final = [r for r in http if u5 and r['_t'] >= u5]
+    final_ok = [r for r in final if ok(r) and r.get('app_version') == a.expect_version
+                and r.get('build') == a.expect_build and r.get('instance_id') in new_ids]
+    final_pct = (100.0 * len(final_ok) / len(final)) if final else None
+    others = Counter((r.get('app_version') or '∅', r.get('build') or '∅', r.get('instance_id') or '∅')
+                     for r in final if r not in final_ok)
+
+    # distribución por minuto
+    per_min = defaultdict(Counter)
+    backends = defaultdict(set)
+    for r in http:
+        m = r['_t'].replace(second=0, microsecond=0)
+        key = r.get('app_version') if ok(r) else f'HTTP {r.get("http_code")}'
+        per_min[m][key or '∅'] += 1
+        if ok(r):
+            backends[m].add(f'{r.get("instance_id")}({r.get("app_version")})')
+    versions = sorted({k for c in per_min.values() for k in c})
+
+    gap_http, cad_http = max_gap([r['_t'] for r in http])
+    gap_aws, cad_aws = max_gap([r['_t'] for r in aws])
+    edge_http = max(delta(http[0]['_t'], ws) or 0, delta(we, http[-1]['_t']) or 0) if http else None
+
+    rep('# Análisis de la actualización por reemplazo de ASG')
+    rep()
+    rep(f'- Generado: {fmt(datetime.now(timezone.utc))} · versión esperada `{a.expect_version}` · build `{a.expect_build}` '
+        f'· versión de partida `{a.base_version}`')
+    rep(f'- Ventana analizada: {fmt(ws)} → {fmt(we)} ({fsec(delta(we, ws))})')
+    rep(f'- Fuentes: `{a.http}` · `{a.aws}`' + (f' · `{a.activities}`' if a.activities else ''))
+    rep(f'- Grupo nuevo: `{new_g or "—"}` · grupo(s) base: {", ".join(f"`{g}`" for g in base_groups) or "—"}')
+    rep(f'- IDs del grupo nuevo: {", ".join(sorted(new_ids)) or "—"} · IDs base en el Target Group: {", ".join(sorted(base_ids)) or "—"}')
+    rep()
+    rep('## Marcas del reemplazo (hora de la muestra AWS que lo observó)')
+    rep()
+    rep.table(['Marca', 'Hecho', 'UTC', 'Δ desde u1'], [
+        ['u1', 'Grupo nuevo observado', fmt(u1), '0' if u1 else '—'],
+        ['u2', 'Primer destino nuevo healthy', fmt(u2), fsec(delta(u2, u1))],
+        ['u3', 'Dos destinos nuevos healthy', fmt(u3), fsec(delta(u3, u1))],
+        ['u4', 'Primer destino base en draining o retirado', fmt(u4), fsec(delta(u4, u1))],
+        ['u5', 'Grupo base ausente y destinos solo nuevos (healthy)', fmt(u5), fsec(delta(u5, u1))],
+    ])
+    rep('## Capacidad saludable')
+    rep()
+    rep(f'- Muestras AWS en la ventana: {len(hs)} · mínimo de destinos healthy: {min_h} (criterio ≥ {a.min_healthy})')
+    if low:
+        rep(f'- Muestras bajo el mínimo: {len(low)} (primera {fmt(low[0][0])}, última {fmt(low[-1][0])})')
+    rep()
+    rep('## Respuestas HTTP (observador independiente)')
+    rep()
+    rep(f'- Peticiones en la ventana: {len(http)} · 200 con functional=true: {len(http) - len(bad)} · otras: {len(bad)}')
+    rep(f'- Coexistencia: primera `{a.expect_version}` {fmt(first_new)} · última `{a.base_version}` {fmt(last_base)}')
+    rep(f'- Desde u5: {len(final)} respuestas; {len(final_ok)} con `{a.expect_version}`, build `{a.expect_build}` e ID del grupo nuevo'
+        + (f' ({final_pct:.1f} %)' if final_pct is not None else ''))
+    if others:
+        rep('- Respuestas finales distintas de lo esperado: '
+            + '; '.join(f'{v}/{b}/{i} ×{n}' for (v, b, i), n in others.most_common(5)))
+    rep(f'- Hueco máximo HTTP: {gap_http and round(gap_http, 1)} s (tolerancia {a.http_gap_max}) · '
+        f'AWS: {gap_aws and round(gap_aws, 1)} s (tolerancia {a.aws_gap_max})')
+    rep()
+    if bad:
+        rep.table(['enviada_utc', 'HTTP', 'curl', 'functional', 'instance_id', 'app_version', 'error'],
+                  [[fmt(r['_t']), r.get('http_code'), r.get('curl_exit'), r.get('functional'), r.get('instance_id') or '—',
+                    r.get('app_version') or '—', (r.get('error') or '')[:60]] for r in bad[:30]])
+    rep('Distribución por minuto (respuestas por versión y backends que respondieron):')
+    rep()
+    rep.table(['minuto UTC'] + versions + ['backends'],
+              [[m.strftime('%H:%M')] + [per_min[m].get(v, 0) for v in versions] + [' '.join(sorted(backends[m]))]
+               for m in sorted(per_min)])
+
+    criteria = [
+        (f'≥ {a.min_healthy} destinos healthy en cada muestra AWS de la ventana', min_h is not None and not low,
+         f'mínimo {min_h}; {len(low)} muestras bajo el criterio'),
+        ('0 respuestas no 200 o functional=false en la ventana', not bad, f'{len(bad)} respuestas'),
+        ('Reemplazo concluido (u5: grupo base ausente, destinos solo nuevos y healthy)', u5 is not None, fmt(u5)),
+        (f'Final: 100 % `{a.expect_version}` + build `{a.expect_build}` de IDs del grupo nuevo',
+         bool(final) and len(final_ok) == len(final), f'{len(final_ok)}/{len(final)}'),
+        ('Identidad a004/c50/X esperada en las respuestas 200', not ident_wrong, f'{len(ident_wrong)} inesperadas'),
+        ('Cobertura de observación',
+         gap_http is not None and gap_http <= a.http_gap_max and gap_aws is not None and gap_aws <= a.aws_gap_max,
+         f'HTTP {gap_http and round(gap_http, 1)} s ≤ {a.http_gap_max} · AWS {gap_aws and round(gap_aws, 1)} s ≤ {a.aws_gap_max}'
+         + (f' · borde HTTP {round(edge_http, 1)} s' if edge_http else '')),
+        ('Sin intervención manual', not a.manual_intervention,
+         'declarada por el operador' if a.manual_intervention else 'ninguna declarada'),
+    ]
+    rep('_La coexistencia de versiones entre u2 y u5 está permitida por el plan; la versión final se juzga desde u5. '
+        'Que el apply termine no prueba el reemplazo: u5 se obtiene de la API._')
+    rep()
+    return rep, verdict(rep, criteria)
+
+
+# ---------------------------------------------------------------------------
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description='Analizador de ensayos U3 (demanda y falla).')
-    p.add_argument('--mode', required=True, choices=['demand', 'fault'])
+    p = argparse.ArgumentParser(description='Analizador de la actualización (update) y de los ensayos (demand, fault).')
+    p.add_argument('--mode', required=True, choices=['update', 'demand', 'fault'])
     p.add_argument('--http', required=True, help='CSV de observe_http.sh')
     p.add_argument('--aws', required=True, help='CSV de observe_aws.sh')
-    p.add_argument('--activities', required=True, help='CSV de activities.sh')
+    p.add_argument('--activities', help='CSV de activities.sh (obligatorio en demand y fault)')
     p.add_argument('--metrics', help='CSV de metrics_export.sh (opcional, mejora d1)')
     p.add_argument('--alarms', help='CSV de alarm_history.sh (opcional, mejora d2)')
     p.add_argument('--events', help='Directorio de eventos del Portal exportados (opcional, d5)')
@@ -536,7 +716,13 @@ def main(argv=None):
     p.add_argument('--d0'); p.add_argument('--d5')
     p.add_argument('--t0'); p.add_argument('--t6'); p.add_argument('--affected')
     # criterios del plan
-    p.add_argument('--target', type=float, default=25.0, help='Objetivo de CPU de la política (%%)')
+    p.add_argument('--target-cpu', '--target', dest='target', type=float, default=40.0,
+                   help='Objetivo de CPU media de la política (%%), según el plan')
+    p.add_argument('--window-start', help='Inicio UTC de la ventana declarada (update)')
+    p.add_argument('--window-end', help='Fin UTC de la ventana declarada (update)')
+    p.add_argument('--min-healthy', type=int, default=2, help='Destinos healthy mínimos por muestra (update)')
+    p.add_argument('--new-group', help='Nombre corto del grupo nuevo (p. ej. asg-et); por defecto, el de la última muestra')
+    p.add_argument('--base-version', default='u3-0.1.2', help='Versión de partida (coexistencia en update)')
     p.add_argument('--min-cap', type=int, default=2)
     p.add_argument('--max-cap', type=int, default=3)
     p.add_argument('--rise-min', type=float, default=4); p.add_argument('--rise-max', type=float, default=8)
@@ -546,15 +732,17 @@ def main(argv=None):
     p.add_argument('--explained-failures', type=int, default=0,
                    help='No-200 explicados y aceptados por el plan (fuera de la afectada en falla)')
     p.add_argument('--manual-intervention', action='store_true', help='Declarar una intervención manual')
-    p.add_argument('--expect-version', default='u3-0.1.2')
-    p.add_argument('--expect-build')
+    p.add_argument('--expected-version', '--expect-version', dest='expect_version', default='et')
+    p.add_argument('--expected-build', '--expect-build', dest='expect_build')
     p.add_argument('--expect-student', default='a004')
     p.add_argument('--expect-course', default='c50')
     p.add_argument('--expect-x', type=int, default=4)
     args = p.parse_args(argv)
 
+    if args.mode in ('demand', 'fault') and not args.activities:
+        p.error('--activities es obligatorio en los modos demand y fault')
     tr = Trial(args)
-    rep, accepted = (analyze_demand if args.mode == 'demand' else analyze_fault)(tr)
+    rep, accepted = {'update': analyze_update, 'demand': analyze_demand, 'fault': analyze_fault}[args.mode](tr)
     text = rep.text()
     if args.out:
         pathlib.Path(args.out).write_text(text, encoding='utf-8')
