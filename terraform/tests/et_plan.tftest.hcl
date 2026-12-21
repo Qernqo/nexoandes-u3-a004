@@ -57,6 +57,11 @@ run "et_nombre_asg_y_plantilla" {
   }
 
   assert {
+    condition     = length(module.portal.user_data_parts) == 2 && startswith(module.portal.user_data_parts[0], "cloud-config: drop-in")
+    error_message = "El paquete et debe entregarse como multipart: drop-in de permisos del venv + plantilla sin modificar."
+  }
+
+  assert {
     condition     = output.compute.portal_package == "et" && output.compute.portal_version == "et" && output.context.portal_version == "et"
     error_message = "Las salidas deben identificar el paquete et y la versión et."
   }

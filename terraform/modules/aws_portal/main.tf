@@ -48,11 +48,57 @@ locals {
     max_workers         = var.max_workers
   }
 
-  # Artefacto docente sin modificar. La plantilla supera 16 KiB: base64gzip es obligatorio
-  # (no envolver en otro base64encode). path.root = directorio terraform/.
-  user_data_b64 = base64gzip(templatefile("${path.root}/templates/user_data_${var.portal_package}.sh.tpl", {
+  # Artefacto docente sin modificar. path.root = directorio terraform/.
+  portal_script = templatefile("${path.root}/templates/user_data_${var.portal_package}.sh.tpl", {
     portal_config_b64 = base64encode(jsonencode(local.portal_config))
-  }))
+  })
+
+  # ADAPTACIÓN DEL EXAMEN (restricción del paquete ET 1.0.0, 2026-12-21, run 50711460265):
+  # el bootstrap ET crea /opt/nexoandes/venv como root con umask 027 y, a diferencia de U3 0.1.2,
+  # no da al grupo nexoandes permiso para recorrerlo. systemd no puede ejecutar el intérprete
+  # (status=203/EXEC, «Permission denied») y la instancia nunca queda healthy.
+  # Sin modificar la plantilla, se entrega a cloud-init un mensaje multipart: primero un cloud-config
+  # que escribe un drop-in de systemd (antes de que corra el script) y luego la plantilla docente tal
+  # cual. El drop-in reproduce las dos líneas de U3 0.1.2 como ExecStartPre con privilegios ("+"),
+  # en cada arranque del servicio. Solo se aplica al paquete et.
+  venv_dropin_cloud_config = <<-EOT
+    #cloud-config
+    write_files:
+      - path: /etc/systemd/system/nexoandes-et.service.d/10-permisos-venv.conf
+        owner: root:root
+        permissions: '0644'
+        content: |
+          # Adaptación del examen: permisos del venv (equivalente a U3 0.1.2).
+          [Service]
+          ExecStartPre=+/bin/sh -c 'chgrp -R nexoandes /opt/nexoandes/venv && chmod -R g+rX /opt/nexoandes/venv'
+  EOT
+
+  mime_boundary = "==NEXOANDES-ET-PARTES=="
+  user_data_parts = var.portal_package == "et" ? [
+    "cloud-config: drop-in de permisos del venv",
+    "shellscript: user_data_et.sh.tpl (sin modificar)",
+  ] : ["shellscript: user_data_${var.portal_package}.sh.tpl (sin modificar)"]
+
+  user_data_raw = var.portal_package == "et" ? join("\n", [
+    "Content-Type: multipart/mixed; boundary=\"${local.mime_boundary}\"",
+    "MIME-Version: 1.0",
+    "",
+    "--${local.mime_boundary}",
+    "Content-Type: text/cloud-config; charset=\"utf-8\"",
+    "Content-Disposition: attachment; filename=\"10-permisos-venv.cfg\"",
+    "",
+    local.venv_dropin_cloud_config,
+    "--${local.mime_boundary}",
+    "Content-Type: text/x-shellscript; charset=\"utf-8\"",
+    "Content-Disposition: attachment; filename=\"user_data_et.sh\"",
+    "",
+    local.portal_script,
+    "--${local.mime_boundary}--",
+    "",
+  ]) : local.portal_script
+
+  # La plantilla supera 16 KiB: base64gzip es obligatorio (no envolver en otro base64encode).
+  user_data_b64 = base64gzip(local.user_data_raw)
 
   instance_tags = merge(var.common_tags, {
     Name           = "${var.name_prefix}-ec2"
