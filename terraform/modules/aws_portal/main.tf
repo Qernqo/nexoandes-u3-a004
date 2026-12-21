@@ -1,5 +1,6 @@
 # Módulo aws_portal: entrada de tráfico (ALB + Target Group /health) y cómputo
-# (Launch Template + Auto Scaling Group con nombre estable y salud ELB).
+# (Launch Template + Auto Scaling Group con salud ELB). El paquete del Portal (u3 | et) se elige
+# por variable; el nombre del ASG cambia con asg_release para el reemplazo de ASG del examen.
 #
 # Controladores U3 (no Terraform):
 #   - Demanda: política target tracking (módulo aws_monitoring) ajusta la capacidad deseada.
@@ -9,18 +10,26 @@
 data "aws_caller_identity" "current" {}
 
 locals {
-  # Nombre ESTABLE del ASG: es entrada del user data. Se calcula aquí (no se lee del
-  # recurso) para no crear el ciclo Launch Template -> ASG -> Launch Template.
-  asg_name = "${var.name_prefix}-asg"
+  # Nombre del ASG por versión: <prefijo>-asg (base) o <prefijo>-asg-<release> (cambio et).
+  # Es ENTRADA ESTABLE del user data: se calcula aquí (no se lee del recurso) para no crear el
+  # ciclo Launch Template -> ASG -> Launch Template.
+  asg_name = var.asg_release == "" ? "${var.name_prefix}-asg" : "${var.name_prefix}-asg-${var.asg_release}"
+
+  # Techos del generador según el paquete docente (README U3 0.1.2 y README ET 1.0.0).
+  package_limits = {
+    u3 = { max_load_seconds = 300, max_cpu_percent = 70 }
+    et = { max_load_seconds = 600, max_cpu_percent = 90 }
+  }
 
   # Etapa 1 (portal_enabled = false): grupo sin instancias hasta cargar el token.
   # Etapa 2 (portal_enabled = true): capacidad de operación.
   effective_min_size = var.portal_enabled ? var.min_size : 0
   effective_max_size = var.portal_enabled ? var.max_size : 0
 
-  # Configuración del Portal U3 0.1.2: TODAS las claves del README docente, sin secretos.
+  # Configuración del Portal: mismas claves para u3 0.1.2 y et 1.0.0, sin secretos. Mismo bucket,
+  # prefijo y token para ambos paquetes: deben coexistir durante el reemplazo de ASG.
   # account_id se obtiene de la identidad del llamador: nunca se escribe literal.
-  portal_u3_config = {
+  portal_config = {
     student             = var.student
     course              = var.course
     x                   = var.x
@@ -41,12 +50,13 @@ locals {
 
   # Artefacto docente sin modificar. La plantilla supera 16 KiB: base64gzip es obligatorio
   # (no envolver en otro base64encode). path.root = directorio terraform/.
-  user_data_b64 = base64gzip(templatefile("${path.root}/templates/user_data_u3.sh.tpl", {
-    portal_config_b64 = base64encode(jsonencode(local.portal_u3_config))
+  user_data_b64 = base64gzip(templatefile("${path.root}/templates/user_data_${var.portal_package}.sh.tpl", {
+    portal_config_b64 = base64encode(jsonencode(local.portal_config))
   }))
 
   instance_tags = merge(var.common_tags, {
     Name           = "${var.name_prefix}-ec2"
+    portal_package = var.portal_package
     portal_version = var.portal_version
     build_ref      = var.build_ref
   })
@@ -186,12 +196,12 @@ resource "aws_lb_listener" "http" {
 }
 
 # ---------------------------------------------------------------------------
-# Plantilla de cómputo (AMI fijada + Portal U3 0.1.2 + perfil del laboratorio)
+# Plantilla de cómputo (AMI fijada + paquete del Portal u3 | et + perfil del laboratorio)
 # ---------------------------------------------------------------------------
 
 resource "aws_launch_template" "portal" {
   name                   = "${var.name_prefix}-lt"
-  description            = "Portal NexoAndes U3 ${var.portal_version} build ${var.build_ref}"
+  description            = "Portal NexoAndes paquete ${var.portal_package} version ${var.portal_version} build ${var.build_ref}"
   image_id               = var.ami_id
   instance_type          = var.instance_type
   update_default_version = true
@@ -239,6 +249,7 @@ resource "aws_launch_template" "portal" {
 
   tags = {
     Name           = "${var.name_prefix}-lt"
+    portal_package = var.portal_package
     portal_version = var.portal_version
     build_ref      = var.build_ref
   }
@@ -249,16 +260,32 @@ resource "aws_launch_template" "portal" {
       condition     = length(local.user_data_b64) <= 21848
       error_message = "El user data comprimido supera 16 KiB (21848 caracteres en base64)."
     }
+
+    # Techos del generador acotados al paquete (u3: 5-300 s y 10-70 %; et: 5-600 s y 10-90 %).
+    precondition {
+      condition = (
+        var.max_load_seconds <= local.package_limits[var.portal_package].max_load_seconds &&
+        var.max_cpu_percent <= local.package_limits[var.portal_package].max_cpu_percent
+      )
+      error_message = "max_load_seconds o max_cpu_percent superan los techos del paquete seleccionado (u3: 300 s y 70 %; et: 600 s y 90 %)."
+    }
   }
 }
 
 # ---------------------------------------------------------------------------
-# Auto Scaling Group: nombre estable, salud ELB y capacidad administrada por política
+# Auto Scaling Group: reemplazo de ASG, salud ELB y capacidad administrada por política
 # ---------------------------------------------------------------------------
+#
+# Estrategia de actualización heredada de U2 (reemplazo de ASG): la SCP del Learner Lab deniega
+# autoscaling:StartInstanceRefresh, y una versión nueva de la Launch Template solo llega a instancias
+# lanzadas después. Cambiar asg_release cambia el nombre del grupo y fuerza su reemplazo; con
+# create_before_destroy Terraform CREA primero el grupo nuevo en el MISMO Target Group (endpoint
+# estable), espera min_elb_capacity destinos healthy de ese grupo y recién entonces destruye el grupo
+# anterior (drenaje de 30 s del Target Group). Si el grupo nuevo no llega a healthy en
+# wait_for_capacity_timeout, el apply falla y el anterior sigue atendiendo. Controlador único: el pipeline.
 
 resource "aws_autoscaling_group" "portal" {
-  # Nombre estable (sin versión de plantilla, sin create_before_destroy): el grupo es
-  # el mismo durante toda la unidad; la política y la salud ELB operan sobre él.
+  # Nombre por versión (local.asg_name): <prefijo>-asg o <prefijo>-asg-<asg_release>.
   name                = local.asg_name
   min_size            = local.effective_min_size
   max_size            = local.effective_max_size
@@ -273,8 +300,10 @@ resource "aws_autoscaling_group" "portal" {
   health_check_grace_period = 300
   default_instance_warmup   = 180
 
+  # Continuidad: con el Portal habilitado, el grupo nuevo debe tener min_size destinos healthy en el
+  # Target Group antes de que Terraform retire el anterior. En la etapa 1 (sin instancias) no se espera.
   wait_for_capacity_timeout = "15m"
-  min_elb_capacity          = 0
+  min_elb_capacity          = var.portal_enabled ? var.min_size : 0
 
   # Métricas del grupo cada minuto (panel y verificación de capacidad).
   metrics_granularity = "1Minute"
@@ -309,5 +338,9 @@ resource "aws_autoscaling_group" "portal" {
       value               = tag.value
       propagate_at_launch = false # las instancias se etiquetan desde la Launch Template
     }
+  }
+
+  lifecycle {
+    create_before_destroy = true
   }
 }

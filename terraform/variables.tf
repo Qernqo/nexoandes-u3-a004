@@ -89,8 +89,30 @@ variable "instance_type" {
   default     = "m7i-flex.large"
 }
 
+variable "portal_package" {
+  description = "Paquete docente del Portal: u3 (U3 0.1.2, partida y retorno) o et (Examen Transversal, ET 1.0.0). Selecciona templates/user_data_<paquete>.sh.tpl."
+  type        = string
+  default     = "u3"
+
+  validation {
+    condition     = contains(["u3", "et"], var.portal_package)
+    error_message = "portal_package debe ser \"u3\" o \"et\"."
+  }
+}
+
+variable "asg_release" {
+  description = "Sufijo del nombre del ASG: \"\" => <prefijo>-asg (base); \"et\" => <prefijo>-asg-et. Cambiarlo reemplaza el grupo (create_before_destroy)."
+  type        = string
+  default     = ""
+
+  validation {
+    condition     = can(regex("^[a-z0-9-]{0,20}$", var.asg_release))
+    error_message = "asg_release: hasta 20 caracteres en minúsculas, dígitos o '-' (\"\" para el nombre base)."
+  }
+}
+
 variable "portal_version" {
-  description = "Versión funcional del Portal; se envía como app_version."
+  description = "Versión funcional del Portal; se envía como app_version (u3-0.1.2 | et)."
   type        = string
   default     = "u3-0.1.2"
 
@@ -189,24 +211,30 @@ variable "cpu_target" {
 # ---------------------------------------------------------------------------
 
 variable "max_load_seconds" {
-  description = "Duración máxima de una activación de carga (5 a 300 s)."
+  description = "Duración máxima de una activación de carga: techo del paquete (u3: 5-300 s; et: 5-600 s)."
   type        = number
   default     = 300
 
   validation {
-    condition     = var.max_load_seconds >= 5 && var.max_load_seconds <= 300 && floor(var.max_load_seconds) == var.max_load_seconds
-    error_message = "max_load_seconds debe ser un entero entre 5 y 300."
+    condition = (
+      var.max_load_seconds >= 5 && floor(var.max_load_seconds) == var.max_load_seconds &&
+      var.max_load_seconds <= (var.portal_package == "et" ? 600 : 300)
+    )
+    error_message = "max_load_seconds debe ser un entero entre 5 y 300 (paquete u3) o entre 5 y 600 (paquete et)."
   }
 }
 
 variable "max_cpu_percent" {
-  description = "Ocupación nominal máxima por proceso (10 a 70 %)."
+  description = "Ocupación nominal máxima por proceso: techo del paquete (u3: 10-70 %; et: 10-90 %)."
   type        = number
   default     = 70
 
   validation {
-    condition     = var.max_cpu_percent >= 10 && var.max_cpu_percent <= 70 && floor(var.max_cpu_percent) == var.max_cpu_percent
-    error_message = "max_cpu_percent debe ser un entero entre 10 y 70."
+    condition = (
+      var.max_cpu_percent >= 10 && floor(var.max_cpu_percent) == var.max_cpu_percent &&
+      var.max_cpu_percent <= (var.portal_package == "et" ? 90 : 70)
+    )
+    error_message = "max_cpu_percent debe ser un entero entre 10 y 70 (paquete u3) o entre 10 y 90 (paquete et)."
   }
 }
 

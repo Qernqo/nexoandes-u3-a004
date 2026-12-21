@@ -23,6 +23,8 @@ locals {
 # Controlador de demanda: target tracking sobre la CPU promedio del grupo
 # ---------------------------------------------------------------------------
 
+# La política pertenece al grupo: si el ASG se reemplaza (asg_release), la política se recrea sobre el
+# grupo nuevo (create_before_destroy, igual que el ASG) y AWS crea alarmas nuevas.
 # AWS crea y administra dos alarmas para esta política (no se editan desde Terraform):
 #   - TargetTracking-<asg>-AlarmHigh-<uuid>: 3 periodos de 1 min sobre el objetivo => +capacidad.
 #   - TargetTracking-<asg>-AlarmLow-<uuid>: 15 periodos de 1 min bajo el 90 % del objetivo => -capacidad.
@@ -39,6 +41,10 @@ resource "aws_autoscaling_policy" "cpu_target" {
 
     target_value     = var.cpu_target
     disable_scale_in = false
+  }
+
+  lifecycle {
+    create_before_destroy = true
   }
 }
 
@@ -105,10 +111,10 @@ resource "aws_cloudwatch_dashboard" "panel" {
         height = 4
         properties = {
           markdown = join("\n", [
-            "## Portal NexoAndes U3 · ${var.name_prefix}",
+            "## Portal NexoAndes · ${var.name_prefix} · versión **${var.portal_version}** (paquete ${var.portal_package}) · grupo `${var.asg_name}`",
             "**Fuentes:** AWS/EC2 (CPU por AutoScalingGroupName), AWS/AutoScaling (capacidad del grupo), AWS/ApplicationELB (salud, solicitudes y errores por TargetGroup/LoadBalancer).",
             "**Unidades y periodo:** CPU en %, conteos en unidades; todos los gráficos con periodo **60 s** (monitoreo detallado de EC2 y métricas del grupo cada minuto).",
-            "**Política:** target tracking `ASGAverageCPUUtilization` con objetivo **${var.cpu_target} %** (AlarmHigh 3 × 1 min; AlarmLow 15 × 1 min bajo el 90 % del objetivo). Salud ELB del ASG: reemplazo de destinos unhealthy (`/health`).",
+            "**Política:** target tracking `ASGAverageCPUUtilization` con objetivo **${var.cpu_target} %** (AlarmHigh 3 × 1 min; AlarmLow 15 × 1 min bajo el 90 % del objetivo al crearse; AWS puede ajustar ese umbral). Salud ELB del ASG: reemplazo de destinos unhealthy (`/health`).",
             "**Lectura:** «sin datos» no equivale a 0 % ni a saludable. Las alarmas UnHealthyHosts y Target5XX son informativas (sin acciones).",
           ])
         }

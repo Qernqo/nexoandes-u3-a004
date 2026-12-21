@@ -9,6 +9,7 @@ output "context" {
     alumno         = local.student
     curso          = var.course
     x              = var.x
+    portal_package = var.portal_package
     portal_version = var.portal_version
     build_ref      = var.build_ref
     portal_enabled = var.portal_enabled
@@ -30,8 +31,11 @@ output "portal_endpoint" {
 }
 
 output "compute" {
-  description = "ASG, plantilla, Target Group y capacidad efectiva."
+  description = "Paquete y versión del Portal, ASG, plantilla, Target Group y capacidad efectiva."
   value = {
+    portal_package          = var.portal_package
+    portal_version          = var.portal_version
+    asg_release             = var.asg_release
     asg_name                = module.portal.asg_name
     launch_template_id      = module.portal.launch_template_id
     launch_template_version = module.portal.launch_template_version

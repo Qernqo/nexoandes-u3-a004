@@ -1,4 +1,4 @@
-# Orquestación (root) del Portal Operacional NexoAndes U3 en AWS.
+# Orquestación (root) del Portal Operacional NexoAndes U3 en AWS (Examen Transversal: versión et).
 # Módulos propios: red (aws_network), coordinación S3 (aws_coordination),
 # entrada/cómputo (aws_portal) y monitoreo/política (aws_monitoring). Azure: restricción heredada de U2 (no implementado);
 # U3 no lo afecta y no se crea código Azure.
@@ -100,7 +100,9 @@ module "portal" {
 
   ami_id         = var.ami_id
   instance_type  = var.instance_type
+  portal_package = var.portal_package
   portal_version = var.portal_version
+  asg_release    = var.asg_release
   build_ref      = var.build_ref
 
   portal_enabled      = var.portal_enabled
@@ -126,4 +128,6 @@ module "monitoring" {
   alb_arn_suffix          = module.portal.alb_arn_suffix
   target_group_arn_suffix = module.portal.target_group_arn_suffix
   cpu_target              = var.cpu_target
+  portal_package          = var.portal_package
+  portal_version          = var.portal_version
 }

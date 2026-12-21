@@ -23,6 +23,18 @@ variable "target_group_arn_suffix" {
   type        = string
 }
 
+variable "portal_package" {
+  description = "Paquete del Portal desplegado (u3 | et), solo para el texto del panel."
+  type        = string
+  default     = "u3"
+}
+
+variable "portal_version" {
+  description = "Versión funcional del Portal, solo para el texto del panel."
+  type        = string
+  default     = "u3-0.1.2"
+}
+
 variable "cpu_target" {
   description = "Objetivo de CPU promedio del grupo (%) de la política target tracking."
   type        = number

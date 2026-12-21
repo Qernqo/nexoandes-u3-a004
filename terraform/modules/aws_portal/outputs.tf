@@ -56,7 +56,14 @@ output "asg_settings" {
     default_instance_warmup   = aws_autoscaling_group.portal.default_instance_warmup
     min_healthy_percentage    = aws_autoscaling_group.portal.instance_maintenance_policy[0].min_healthy_percentage
     max_healthy_percentage    = aws_autoscaling_group.portal.instance_maintenance_policy[0].max_healthy_percentage
+    min_elb_capacity          = aws_autoscaling_group.portal.min_elb_capacity
+    wait_for_capacity_timeout = aws_autoscaling_group.portal.wait_for_capacity_timeout
   }
+}
+
+output "portal_template" {
+  description = "Plantilla del paquete docente usada en el user data de la Launch Template."
+  value       = "user_data_${var.portal_package}.sh.tpl"
 }
 
 output "target_group_settings" {
