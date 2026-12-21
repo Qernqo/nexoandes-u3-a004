@@ -15,6 +15,7 @@ PREFIX=${1:?prefijo requerido}
 LABEL=${2:?etiqueta requerida}
 OUT="$(evid_dir)/$(stamp)_${LABEL}_estado.txt"
 ASG=$(asg_name "$PREFIX")
+ALL_ASG=$(asg_names "$PREFIX" | tr '\n' ' ')
 
 section() { printf '\n===== %s =====\n' "$1"; }
 
@@ -56,6 +57,9 @@ section() { printf '\n===== %s =====\n' "$1"; }
     --query 'SecurityGroupRules[?!IsEgress].{Puerto:FromPort,Origen:CidrIpv4}' --output table
 
   section "Auto Scaling Group $ASG"
+  echo "Grupos del Portal presentes: ${ALL_ASG:-ninguno}"
+  aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$ASG" \
+    --query 'AutoScalingGroups[].{Grupo:AutoScalingGroupName,Creado:CreatedTime,LT:LaunchTemplate.LaunchTemplateName}' --output table
   aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$ASG" \
     --query 'AutoScalingGroups[].{Min:MinSize,Deseada:DesiredCapacity,Max:MaxSize,Salud:HealthCheckType,Gracia:HealthCheckGracePeriod,Calentamiento:DefaultInstanceWarmup,LTVersion:LaunchTemplate.Version}' --output table
   aws autoscaling describe-auto-scaling-groups --auto-scaling-group-names "$ASG" \
@@ -64,7 +68,9 @@ section() { printf '\n===== %s =====\n' "$1"; }
   section "Política de escalamiento y alarmas"
   aws autoscaling describe-policies --auto-scaling-group-name "$ASG" \
     --query 'ScalingPolicies[].{Politica:PolicyName,Tipo:PolicyType,Metrica:TargetTrackingConfiguration.PredefinedMetricSpecification.PredefinedMetricType,Objetivo:TargetTrackingConfiguration.TargetValue}' --output table
-  aws cloudwatch describe-alarms --alarm-name-prefix "$(policy_alarm_prefix "$PREFIX")" \
+  aws cloudwatch describe-alarms --alarm-name-prefix "$(policy_alarm_prefix "$PREFIX" "$ASG")" \
+    --query 'MetricAlarms[].{Alarma:AlarmName,Umbral:Threshold,Periodos:EvaluationPeriods,Periodo:Period}' --output table
+  aws cloudwatch describe-alarms --alarm-name-prefix "$(policy_alarm_prefix "$PREFIX" "$ASG")" \
     --query 'MetricAlarms[].{Alarma:AlarmName,Estado:StateValue,Desde:StateUpdatedTimestamp}' --output table
   # shellcheck disable=SC2046
   aws cloudwatch describe-alarms --alarm-names $(informative_alarms "$PREFIX") \
@@ -74,7 +80,7 @@ section() { printf '\n===== %s =====\n' "$1"; }
 
   section "Instancias EC2 del Portal (incluye terminadas recientes)"
   aws ec2 describe-instances --filters "Name=tag:Name,Values=$PREFIX-ec2" \
-    --query 'Reservations[].Instances[].{ID:InstanceId,Estado:State.Name,Zona:Placement.AvailabilityZone,IPPrivada:PrivateIpAddress,Lanzada:LaunchTime,Version:Tags[?Key==`portal_version`]|[0].Value,Build:Tags[?Key==`build_ref`]|[0].Value}' --output table
+    --query 'Reservations[].Instances[].{ID:InstanceId,Estado:State.Name,Zona:Placement.AvailabilityZone,IPPrivada:PrivateIpAddress,Lanzada:LaunchTime,Grupo:Tags[?Key==`aws:autoscaling:groupName`]|[0].Value,Version:Tags[?Key==`portal_version`]|[0].Value,Build:Tags[?Key==`build_ref`]|[0].Value}' --output table
 
   section "Actividades del ASG (últimas 10)"
   aws autoscaling describe-scaling-activities --auto-scaling-group-name "$ASG" --max-items 10 \
@@ -94,7 +100,7 @@ section() { printf '\n===== %s =====\n' "$1"; }
   body=$(mktemp)
   for _ in 1 2 3 4 5 6; do
     code=$(curl -sS --max-time 5 -o "$body" -w '%{http_code}' "http://$DNS/api/check" 2>/dev/null) || code="${code:-000}"
-    json=$(jq -c '{response_utc,functional,app_version,build,student,course,x,id:.identity.instanceId,az:.identity.availabilityZone,ip:.identity.privateIp}' "$body" 2>/dev/null) \
+    json=$(jq -c '{response_utc,functional,app_version,build,phase,package_version,student,course,x,id:.identity.instanceId,az:.identity.availabilityZone,ip:.identity.privateIp}' "$body" 2>/dev/null) \
       || json="(sin respuesta JSON: ¿IP no autorizada en operator_cidrs?)"
     echo "HTTP $code $json"
     sleep 2

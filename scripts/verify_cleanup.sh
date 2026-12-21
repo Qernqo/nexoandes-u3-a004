@@ -10,7 +10,8 @@ require_tools aws jq
 
 PREFIX=${1:?prefijo requerido}
 STUDENT=$(echo "$PREFIX" | awk -F- '{print $4}')
-ASG=$(asg_name "$PREFIX")
+# Ambos nombres posibles del grupo (base y versión et) más cualquier <prefijo>-asg-* que exista.
+ASG_CANDIDATES=$( { printf '%s\n' "$PREFIX-asg" "$PREFIX-asg-et"; asg_names "$PREFIX"; } | sort -u)
 present=0
 
 check() {
@@ -31,10 +32,14 @@ for r in "${REGIONS[@]}"; do
   check "[$r] EC2 no terminadas ($PREFIX-ec2)" "$(aws ec2 describe-instances --region "$r" \
     --filters "Name=tag:Name,Values=$PREFIX-ec2" "Name=instance-state-name,Values=pending,running,stopping,stopped,shutting-down" \
     --query 'Reservations[].Instances[].InstanceId' --output text)"
-  check "[$r] Auto Scaling Group $ASG" "$(aws autoscaling describe-auto-scaling-groups --region "$r" \
-    --auto-scaling-group-names "$ASG" --query 'AutoScalingGroups[].AutoScalingGroupName' --output text)"
-  check "[$r] Política de escalamiento" "$(aws autoscaling describe-policies --region "$r" \
-    --auto-scaling-group-name "$ASG" --query 'ScalingPolicies[].PolicyName' --output text 2>/dev/null)"
+  for ASG in $ASG_CANDIDATES; do
+    check "[$r] Auto Scaling Group $ASG" "$(aws autoscaling describe-auto-scaling-groups --region "$r" \
+      --auto-scaling-group-names "$ASG" --query 'AutoScalingGroups[].AutoScalingGroupName' --output text)"
+    check "[$r] Política de escalamiento ($ASG)" "$(aws autoscaling describe-policies --region "$r" \
+      --auto-scaling-group-name "$ASG" --query 'ScalingPolicies[].PolicyName' --output text 2>/dev/null)"
+  done
+  check "[$r] Otros ASG $PREFIX-asg*" "$(aws autoscaling describe-auto-scaling-groups --region "$r" \
+    --query "AutoScalingGroups[?starts_with(AutoScalingGroupName, '$PREFIX-asg')].AutoScalingGroupName" --output text)"
   check "[$r] Launch Template" "$(aws ec2 describe-launch-templates --region "$r" \
     --filters "Name=launch-template-name,Values=$PREFIX-lt" --query 'LaunchTemplates[].LaunchTemplateId' --output text)"
   check "[$r] Application Load Balancer" "$(aws elbv2 describe-load-balancers --region "$r" \
@@ -54,7 +59,7 @@ for r in "${REGIONS[@]}"; do
   check "[$r] ENI del Portal" "$(aws ec2 describe-network-interfaces --region "$r" \
     --filters "Name=tag:Name,Values=$PREFIX-ec2" --query 'NetworkInterfaces[].NetworkInterfaceId' --output text)"
   check "[$r] Alarmas de la política (TargetTracking)" "$(aws cloudwatch describe-alarms --region "$r" \
-    --alarm-name-prefix "$(policy_alarm_prefix "$PREFIX")" --query 'MetricAlarms[].AlarmName' --output text)"
+    --alarm-name-prefix "TargetTracking-$PREFIX-asg" --query 'MetricAlarms[].AlarmName' --output text)"
   # shellcheck disable=SC2046
   check "[$r] Alarmas informativas" "$(aws cloudwatch describe-alarms --region "$r" \
     --alarm-names $(informative_alarms "$PREFIX") --query 'MetricAlarms[].AlarmName' --output text)"

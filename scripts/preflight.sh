@@ -15,6 +15,8 @@ require_tools aws jq
 PREFIX=${1:?prefijo requerido (ej. na-u3-c50-a004)}
 LABEL=${2:-ensayo}
 ASG=$(asg_name "$PREFIX")
+# Todos los grupos del Portal (<prefijo>-asg y <prefijo>-asg-*): sus instancias son propias, no ajenas.
+OWN_GROUPS=$(asg_names "$PREFIX" | jq -R . | jq -sc .)
 LIMIT=6
 TFVARS="$(dirname "$0")/../terraform/terraform.tfvars"
 RESERVE=${RESERVE:-$(sed -nE 's/^replacement_reserve *= *([0-9]+).*/\1/p' "$TFVARS" 2>/dev/null)}
@@ -43,7 +45,7 @@ ok() { echo "  ✓ $1"; }
       --query 'Reservations[].Instances[].{id:InstanceId,estado:State.Name,tipo:InstanceType,
                asg:Tags[?Key==`aws:autoscaling:groupName`]|[0].Value,nombre:Tags[?Key==`Name`]|[0].Value}' \
       --output json 2>/dev/null || echo '[]')
-    n_own=$(jq --arg a "$ASG" --arg n "$PREFIX-ec2" '[.[] | select(.asg == $a or .nombre == $n)] | length' <<<"$inv")
+    n_own=$(jq --argjson gs "$OWN_GROUPS" --arg n "$PREFIX-ec2" '[.[] | select((.asg as $a | $gs | index($a)) or .nombre == $n)] | length' <<<"$inv")
     n_all=$(jq 'length' <<<"$inv")
     own=$((own + n_own)); foreign=$((foreign + n_all - n_own))
     echo "  $r: $n_all no terminadas (propias $n_own, ajenas $((n_all - n_own)))"
@@ -105,7 +107,7 @@ ok() { echo "  ✓ $1"; }
   echo
 
   echo "== 7. Alarmas de la política y alarmas informativas"
-  al=$(aws cloudwatch describe-alarms --alarm-name-prefix "$(policy_alarm_prefix "$PREFIX")" \
+  al=$(aws cloudwatch describe-alarms --alarm-name-prefix "$(policy_alarm_prefix "$PREFIX" "$ASG")" \
     --query 'MetricAlarms[].[AlarmName,StateValue]' --output text 2>/dev/null)
   if [ -n "$al" ]; then while IFS= read -r l; do echo "    $l"; done <<<"$al"; else echo "    (sin alarmas de la política)"; fi
   if [ "$(grep -c -E 'AlarmHigh|AlarmLow' <<<"$al")" -ge 2 ]; then ok "AlarmHigh y AlarmLow presentes"; else fail "faltan AlarmHigh/AlarmLow de la política"; fi

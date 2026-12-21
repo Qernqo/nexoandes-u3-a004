@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2016  # consultas JMESPath con literales `...` intencionales
-# Espera por API (sin HTTP: el ALB solo admite la IP del operador) a que el grupo U3 quede
+# Espera por API (sin HTTP: el ALB solo admite la IP del operador) a que el grupo del Portal quede
 # estable tras el apply:
 #   - miembros del ASG = capacidad deseada, todos InService y Healthy;
 #   - destinos del Target Group: todos healthy, tantos como la capacidad deseada,
@@ -17,7 +17,7 @@ require_tools aws jq
 PREFIX=${1:?prefijo requerido (ej. na-u3-c50-a004)}
 TIMEOUT=${2:-1200}
 INTERVAL=15
-ASG="$PREFIX-asg"
+ASG=$(asg_name "$PREFIX")   # dinámico: <prefijo>-asg o <prefijo>-asg-<release> (ASG_NAME para fijarlo)
 
 TG=$(tg_arn "$PREFIX")
 [ "$TG" != "None" ] || { echo "ERROR: no existe el Target Group $PREFIX-tg"; exit 1; }
