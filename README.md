@@ -179,6 +179,9 @@ El plan de cada ensayo (valores, aceptación, detención y contingencia) está e
   Su nombre llega como `coord_bucket_name` desde la variable de repositorio `COORD_BUCKET`.
 - **checkov:** se corrigió lo corregible; las omisiones restantes están justificadas en `.checkov.yaml`.
 - **Azure:** no se implementó en U2; es una restricción heredada documentada y U3 no la afecta. No hay código Azure.
+  El diseño v1 no implementado (root separado, provider, state, red, balanceador y escalado) y la separación
+  verificable respecto del root AWS se documentan en [`docs/azure_contexto.md`](docs/azure_contexto.md)
+  (Examen Transversal: solo documentación, sin credenciales, consultas ni despliegue).
 
 ## 11. Referencias
 
