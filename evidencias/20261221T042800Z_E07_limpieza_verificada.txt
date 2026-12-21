@@ -1,0 +1,71 @@
+E07 · Limpieza verificada | prefijo na-u3-c50-a004 | consulta 2026-12-21T04:28:15Z
+
+== Destroy por pipeline: run 50727265021 (aprobado en environment produccion)
+Plan: 0 to add, 0 to change, 24 to destroy.
+Apply complete! Resources: 0 added, 0 changed, 24 destroyed.
+Eventos del Portal exportados como artifact: 7 archivos (sin operator.json)
+Bucket de coordinación na-u3-c50-a004-coord-et8aafc4 eliminado a las 2026-12-21T04:24:34Z (coord_bucket.sh)
+
+== Verificación independiente desde la VM del operador (verify_cleanup.sh)
+Comprobación de limpieza AWS | prefijo na-u3-c50-a004 | 2026-12-21T04:25:48Z
+
+== Región us-east-1
+[us-east-1] EC2 no terminadas (na-u3-c50-a004-ec2) ELIMINADO
+[us-east-1] Auto Scaling Group na-u3-c50-a004-asg ELIMINADO
+[us-east-1] Política de escalamiento (na-u3-c50-a004-asg) ELIMINADO
+[us-east-1] Auto Scaling Group na-u3-c50-a004-asg-et ELIMINADO
+[us-east-1] Política de escalamiento (na-u3-c50-a004-asg-et) ELIMINADO
+[us-east-1] Otros ASG na-u3-c50-a004-asg*      ELIMINADO
+[us-east-1] Launch Template                    ELIMINADO
+[us-east-1] Application Load Balancer          ELIMINADO
+[us-east-1] Target Group                       ELIMINADO
+[us-east-1] Security Groups                    ELIMINADO
+[us-east-1] VPC                                ELIMINADO
+[us-east-1] Subredes                           ELIMINADO
+[us-east-1] Internet Gateway                   ELIMINADO
+[us-east-1] Volúmenes EBS del Portal          ELIMINADO
+[us-east-1] ENI del Portal                     ELIMINADO
+[us-east-1] Alarmas de la política (TargetTracking) ELIMINADO
+[us-east-1] Alarmas informativas               ELIMINADO
+[us-east-1] Panel CloudWatch                   ELIMINADO
+
+== Región us-west-2
+[us-west-2] EC2 no terminadas (na-u3-c50-a004-ec2) ELIMINADO
+[us-west-2] Auto Scaling Group na-u3-c50-a004-asg ELIMINADO
+[us-west-2] Política de escalamiento (na-u3-c50-a004-asg) ELIMINADO
+[us-west-2] Auto Scaling Group na-u3-c50-a004-asg-et ELIMINADO
+[us-west-2] Política de escalamiento (na-u3-c50-a004-asg-et) ELIMINADO
+[us-west-2] Otros ASG na-u3-c50-a004-asg*      ELIMINADO
+[us-west-2] Launch Template                    ELIMINADO
+[us-west-2] Application Load Balancer          ELIMINADO
+[us-west-2] Target Group                       ELIMINADO
+[us-west-2] Security Groups                    ELIMINADO
+[us-west-2] VPC                                ELIMINADO
+[us-west-2] Subredes                           ELIMINADO
+[us-west-2] Internet Gateway                   ELIMINADO
+[us-west-2] Volúmenes EBS del Portal          ELIMINADO
+[us-west-2] ENI del Portal                     ELIMINADO
+[us-west-2] Alarmas de la política (TargetTracking) ELIMINADO
+[us-west-2] Alarmas informativas               ELIMINADO
+[us-west-2] Panel CloudWatch                   ELIMINADO
+
+== S3 (global)
+Bucket de coordinación na-u3-c50-a004-coord-* ELIMINADO
+
+Consulta complementaria por tags (alumno=a004, fase=U3). La API de etiquetas puede
+mostrar por unos minutos recursos ya eliminados; prevalecen las consultas anteriores.
+arn:aws:ec2:us-east-1:********9245:network-interface/eni-00cfbb6f5f4a9a6ad	arn:aws:ec2:us-east-1:********9245:security-group/sg-03c4bfd648a91f06a	arn:aws:ec2:us-east-1:********9245:volume/vol-003b77401cef0dfcd	arn:aws:ec2:us-east-1:********9245:volume/vol-07def1b111b0fb92e	arn:aws:ec2:us-east-1:********9245:network-interface/eni-05b1c06bf442064a1	arn:aws:ec2:us-east-1:********9245:volume/vol-041fd22989db974c4	arn:aws:ec2:us-east-1:********9245:instance/i-09f622c889d9365f6	arn:aws:ec2:us-east-1:********9245:network-interface/eni-08aa50dab4d5c5ae0	arn:aws:ec2:us-east-1:********9245:network-interface/eni-0000803cd72089fb8	arn:aws:ec2:us-east-1:********9245:network-interface/eni-0e67eb33a3366c048	arn:aws:ec2:us-east-1:********9245:instance/i-0d12ed9d819fd5722	arn:aws:ec2:us-east-1:********9245:instance/i-0ad62d4b407f5b2fd	arn:aws:ec2:us-east-1:********9245:instance/i-009134699bdac6255	arn:aws:ec2:us-east-1:********9245:network-interface/eni-04d8b83efce3c1745	arn:aws:ec2:us-east-1:********9245:volume/vol-0c29429e4b68f991e	arn:aws:ec2:us-east-1:********9245:instance/i-0012015f85c13747e	arn:aws:ec2:us-east-1:********9245:instance/i-00ab9e8f533f2d821	arn:aws:ec2:us-east-1:********9245:security-group-rule/sgr-0f22a29b52a7517ae	arn:aws:ec2:us-east-1:********9245:network-interface/eni-0c73896e7b9d9da24	arn:aws:ec2:us-east-1:********9245:security-group-rule/sgr-00065a07c1702d635	arn:aws:ec2:us-east-1:********9245:volume/vol-07a9715237ac93862	arn:aws:ec2:us-east-1:********9245:network-interface/eni-0515f1c32e47bb4a3	arn:aws:ec2:us-east-1:********9245:instance/i-0d542e4724136f990	arn:aws:ec2:us-east-1:********9245:instance/i-04bbf21a51337bbdc	arn:aws:ec2:us-east-1:********9245:instance/i-0b0dbd0a63f8a8b03	arn:aws:ec2:us-east-1:********9245:network-interface/eni-047ced9f89551728e	arn:aws:ec2:us-east-1:********9245:instance/i-0370898c435458a6f	arn:aws:ec2:us-east-1:********9245:security-group-rule/sgr-00059e888664a5820	arn:aws:ec2:us-east-1:********9245:security-group-rule/sgr-0344061d51665d0be	arn:aws:ec2:us-east-1:********9245:instance/i-0e21936cb845d9f33	arn:aws:ec2:us-east-1:********9245:instance/i-0b98082e788019458	arn:aws:ec2:us-east-1:********9245:network-interface/eni-07cf9c7dab5f7d0fa	arn:aws:ec2:us-east-1:********9245:network-interface/eni-02a871a0d9508e790	arn:aws:ec2:us-east-1:********9245:network-interface/eni-030a939174f77ce27	arn:aws:ec2:us-east-1:********9245:instance/i-088c69e81d1ffe5c3	arn:aws:ec2:us-east-1:********9245:network-interface/eni-0b98508eb391d52f5	arn:aws:ec2:us-east-1:********9245:security-group-rule/sgr-0427d0b792c30488c	arn:aws:ec2:us-east-1:********9245:volume/vol-00714622ebf2c4de7	arn:aws:ec2:us-east-1:********9245:network-interface/eni-097da862258c851f2
+
+RESULTADO: sin recursos evaluados presentes (2026-12-21T04:26:39Z)
+
+== Inventario final (ambas regiones)
+us-east-1: EC2 no terminadas 0 · ASG 0
+us-west-2: EC2 no terminadas 0 · ASG 0
+
+== Bucket del state del examen
+na-u3-c50-a004-tfstate-et-8562b1: 36 versiones + 22 marcadores eliminados; bucket eliminado 2026-12-21T04:28:02Z
+head-bucket: aws: [ERROR]: An error occurred (404) when calling the HeadBucket operation: Not Found
+
+== Buckets S3 restantes relacionados
+nexoandes-tfstate-04-ejau7dab
+Residuo preexistente, AJENO al examen: nexoandes-tfstate-04-ejau7dab (state de una unidad anterior; sin objetos vigentes: 1 versión + 1 marcador; sin tags). Se documentó en E01 a las 00:45 UTC y no se modifica: no pertenece a esta ejecución. Acción de cierre sugerida: que el operador decida retirarlo fuera del examen.
