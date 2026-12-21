@@ -1,0 +1,58 @@
+Diagnóstico del grupo na-u3-c50-a004-asg-et | consulta 2026-12-21T02:16:00Z
+Fuente: SSM AWS-RunShellScript (solo lectura: systemctl status, journalctl, ss, curl local) en i-0e21936cb845d9f33
+
+× nexoandes-et.service - NexoAndes ET Portal de laboratorio
+     Loaded: loaded (/etc/systemd/system/nexoandes-et.service; enabled; preset: enabled)
+     Active: failed (Result: exit-code) since Mon 2026-12-21 02:07:49 UTC; 6min ago
+   Duration: 5ms
+    Process: 1858 ExecStart=/opt/nexoandes/venv/bin/python /opt/nexoandes/portal.py (code=exited, status=203/EXEC)
+   Main PID: 1858 (code=exited, status=203/EXEC)
+        CPU: 4ms
+
+Dec 21 02:07:49 ip-10-4-20-169 systemd[1]: nexoandes-et.service: Scheduled restart job, restart counter is at 5.
+Dec 21 02:07:49 ip-10-4-20-169 systemd[1]: nexoandes-et.service: Start request repeated too quickly.
+Dec 21 02:07:49 ip-10-4-20-169 systemd[1]: nexoandes-et.service: Failed with result 'exit-code'.
+Dec 21 02:07:49 ip-10-4-20-169 systemd[1]: Failed to start nexoandes-et.service - NexoAndes ET Portal de laboratorio.
+Dec 21 02:06:57 ip-10-4-20-169 systemd[1]: Started nexoandes-et.service - NexoAndes ET Portal de laboratorio.
+Dec 21 02:06:57 ip-10-4-20-169 (python)[1817]: nexoandes-et.service: Failed to execute /opt/nexoandes/venv/bin/python: Permission denied
+Dec 21 02:06:57 ip-10-4-20-169 systemd[1]: nexoandes-et.service: Main process exited, code=exited, status=203/EXEC
+Dec 21 02:06:57 ip-10-4-20-169 systemd[1]: nexoandes-et.service: Failed with result 'exit-code'.
+Dec 21 02:07:08 ip-10-4-20-169 systemd[1]: nexoandes-et.service: Scheduled restart job, restart counter is at 1.
+Dec 21 02:07:08 ip-10-4-20-169 systemd[1]: Started nexoandes-et.service - NexoAndes ET Portal de laboratorio.
+Dec 21 02:07:08 ip-10-4-20-169 (python)[1845]: nexoandes-et.service: Failed to execute /opt/nexoandes/venv/bin/python: Permission denied
+Dec 21 02:07:08 ip-10-4-20-169 systemd[1]: nexoandes-et.service: Main process exited, code=exited, status=203/EXEC
+Dec 21 02:07:08 ip-10-4-20-169 systemd[1]: nexoandes-et.service: Failed with result 'exit-code'.
+Dec 21 02:07:18 ip-10-4-20-169 systemd[1]: nexoandes-et.service: Scheduled restart job, restart counter is at 2.
+Dec 21 02:07:18 ip-10-4-20-169 systemd[1]: Started nexoandes-et.service - NexoAndes ET Portal de laboratorio.
+Dec 21 02:07:18 ip-10-4-20-169 (python)[1849]: nexoandes-et.service: Failed to execute /opt/nexoandes/venv/bin/python: Permission denied
+Dec 21 02:07:18 ip-10-4-20-169 systemd[1]: nexoandes-et.service: Main process exited, code=exited, status=203/EXEC
+Dec 21 02:07:18 ip-10-4-20-169 systemd[1]: nexoandes-et.service: Failed with result 'exit-code'.
+Dec 21 02:07
+---Output truncated---
+
+== Comparación de plantillas (paquete docente ET 1.0.0 vs U3 0.1.2), líneas del venv
+-- user_data_u3.sh.tpl
+python3 -m venv /opt/nexoandes/venv
+# Dependencia fijada para reproducibilidad.
+retry_install /opt/nexoandes/venv/bin/pip install --disable-pip-version-check --timeout 20 --retries 3 'boto3==1.43.123'
+# El venv se crea como root con umask 027. Permitir al servicio recorrerlo
+# sin abrir /opt/nexoandes ni la configuracion a otros usuarios.
+chgrp -R nexoandes /opt/nexoandes/venv
+chmod -R g+rX /opt/nexoandes/venv
+-- user_data_et.sh.tpl
+python3 -m venv /opt/nexoandes/venv
+# Dependencia fijada para reproducibilidad.
+retry_install /opt/nexoandes/venv/bin/pip install --disable-pip-version-check --timeout 20 --retries 3 'boto3==1.43.123'
+cat >/opt/nexoandes/portal.py <<'PORTAL_PY'
+
+== Destinos y grupo et
+i-0e21936cb845d9f33	unhealthy	Target.FailedHealthChecks
+i-0d542e4724136f990	healthy	None
+i-0960f1aa1b20ecce1	unhealthy	Target.FailedHealthChecks
+i-0370898c435458a6f	healthy	None
+i-009134699bdac6255	unhealthy	Target.FailedHealthChecks
+2026-12-21T02:12:24.286000+00:00	Successful	Launching a new EC2 instance: i-009134699bdac6255
+2026-12-21T02:06:16.945000+00:00	Successful	Launching a new EC2 instance: i-0960f1aa1b20ecce1
+2026-12-21T02:06:16.858000+00:00	Successful	Launching a new EC2 instance: i-0e21936cb845d9f33
+DELETE_ASG_ET_UTC=2026-12-21T02:32:48Z
+DELETE_ASG_ET_2_UTC=2026-12-21T02:54:03Z

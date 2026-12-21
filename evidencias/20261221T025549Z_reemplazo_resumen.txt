@@ -1,0 +1,22 @@
+Reemplazo de ASG | prefijo na-u3-c50-a004 | base na-u3-c50-a004-asg -> nuevo na-u3-c50-a004-asg-et | generado 2026-12-21T03:03:52Z
+Fuente: AWS API (describe-auto-scaling-groups, describe-target-health) cada 15s; registro 20261221T025549Z_reemplazo.csv
+
+Marcas (hora de la muestra que lo observó, UTC):
+  u1 grupo nuevo creado ........................ 2026-12-21T03:01:19Z (CreatedTime: 2026-12-21T03:01:13.953000+00:00)
+  u2 primer destino nuevo healthy .............. 2026-12-21T03:02:19Z
+  u3 dos destinos nuevos healthy ............... 2026-12-21T03:02:19Z
+  u4 primer destino base en draining/retirado .. 2026-12-21T03:02:34Z
+  u5 base ausente y destinos solo nuevos ....... 2026-12-21T03:03:49Z
+  muestras: 33 · mínimo de destinos healthy observado: 2
+
+RESULTADO: reemplazo concluido (u5)
+
+== Actividades de na-u3-c50-a004-asg (incluye grupos eliminados)
+  2026-12-21T03:02:27.910000+00:00	2026-12-21T03:03:40+00:00	Successful	Terminating EC2 instance: i-0d542e4724136f990	At 2026-12-21T03:02:22Z a user request update of AutoScalingGroup constraints to min: 0, max: 0, desired: 0 changing the desired capacity from 2 to 0.  At 2026-12-21T03:02:27Z an instance was taken out of service in response to a difference between desired and actual capacity, shrinking the capacity from 2 to 0.  At 2026-12-21T03:02:27Z instance i-0370898c435458a6f was selected for termination.  At 2026-12-21T03:02:27Z instance i-0d542e4724136f990 was selected for termination.
+  2026-12-21T03:02:27.842000+00:00	2026-12-21T03:03:40+00:00	Successful	Terminating EC2 instance: i-0370898c435458a6f	At 2026-12-21T03:02:22Z a user request update of AutoScalingGroup constraints to min: 0, max: 0, desired: 0 changing the desired capacity from 2 to 0.  At 2026-12-21T03:02:27Z an instance was taken out of service in response to a difference between desired and actual capacity, shrinking the capacity from 2 to 0.  At 2026-12-21T03:02:27Z instance i-0370898c435458a6f was selected for termination.  At 2026-12-21T03:02:27Z instance i-0d542e4724136f990 was selected for termination.
+  2026-12-21T01:19:39.091000+00:00	2026-12-21T01:22:44+00:00	Successful	Launching a new EC2 instance: i-0d542e4724136f990	At 2026-12-21T01:19:32Z a user request created an AutoScalingGroup changing the desired capacity from 0 to 2.  At 2026-12-21T01:19:37Z an instance was started in response to a difference between desired and actual capacity, increasing the capacity from 0 to 2.
+  2026-12-21T01:19:39.015000+00:00	2026-12-21T01:22:43+00:00	Successful	Launching a new EC2 instance: i-0370898c435458a6f	At 2026-12-21T01:19:32Z a user request created an AutoScalingGroup changing the desired capacity from 0 to 2.  At 2026-12-21T01:19:37Z an instance was started in response to a difference between desired and actual capacity, increasing the capacity from 0 to 2.
+
+== Actividades de na-u3-c50-a004-asg-et (incluye grupos eliminados)
+  2026-12-21T03:01:18.333000+00:00	None	WaitingForInstanceWarmup	Launching a new EC2 instance: i-09f622c889d9365f6	At 2026-12-21T03:01:13Z a user request created an AutoScalingGroup changing the desired capacity from 0 to 2.  At 2026-12-21T03:01:16Z an instance was started in response to a difference between desired and actual capacity, increasing the capacity from 0 to 2.
+  2026-12-21T03:01:18.130000+00:00	None	WaitingForInstanceWarmup	Launching a new EC2 instance: i-00ab9e8f533f2d821	At 2026-12-21T03:01:13Z a user request created an AutoScalingGroup changing the desired capacity from 0 to 2.  At 2026-12-21T03:01:16Z an instance was started in response to a difference between desired and actual capacity, increasing the capacity from 0 to 2.

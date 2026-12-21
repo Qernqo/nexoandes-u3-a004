@@ -1,0 +1,33 @@
+module.portal.data.aws_caller_identity.current: Reading...
+data.aws_availability_zones.available: Reading...
+module.network.aws_vpc.this: Refreshing state... [id=vpc-00e12499f99e4e7a9]
+module.portal.data.aws_caller_identity.current: Read complete after 0s [id=***]
+data.aws_availability_zones.available: Read complete after 1s [id=us-east-1]
+module.network.aws_internet_gateway.this: Refreshing state... [id=igw-0af345c64ea1ab103]
+module.network.aws_subnet.public["b"]: Refreshing state... [id=subnet-00f4b56c9a6896de0]
+module.portal.aws_security_group.alb: Refreshing state... [id=sg-0077774bde9d15002]
+module.network.aws_subnet.public["a"]: Refreshing state... [id=subnet-012a012c4e3ba6704]
+module.portal.aws_security_group.ec2: Refreshing state... [id=sg-094ea42ae515a9705]
+module.network.aws_default_security_group.this: Refreshing state... [id=sg-03c4bfd648a91f06a]
+module.portal.aws_lb_target_group.portal: Refreshing state... [id=arn:aws:elasticloadbalancing:us-east-1:***:targetgroup/na-u3-c50-a004-tg/a37b25871777e9d3]
+module.network.aws_route_table.public: Refreshing state... [id=rtb-066f8df4f989abfa9]
+module.portal.aws_vpc_security_group_ingress_rule.alb_http["***"]: Refreshing state... [id=sgr-00065a07c1702d635]
+module.portal.aws_vpc_security_group_ingress_rule.ec2_from_alb: Refreshing state... [id=sgr-00059e888664a5820]
+module.portal.aws_vpc_security_group_egress_rule.ec2_out["443"]: Refreshing state... [id=sgr-0344061d51665d0be]
+module.portal.aws_vpc_security_group_egress_rule.ec2_out["80"]: Refreshing state... [id=sgr-0f22a29b52a7517ae]
+module.portal.aws_vpc_security_group_egress_rule.alb_to_ec2: Refreshing state... [id=sgr-0427d0b792c30488c]
+module.portal.aws_lb.portal: Refreshing state... [id=arn:aws:elasticloadbalancing:us-east-1:***:loadbalancer/app/na-u3-c50-a004-alb/2853a863f3c16383]
+module.network.aws_route_table_association.public["a"]: Refreshing state... [id=rtbassoc-0d1fe4a1ee1cfbecc]
+module.network.aws_route_table_association.public["b"]: Refreshing state... [id=rtbassoc-09beb160ff4ca93bd]
+module.portal.aws_launch_template.portal: Refreshing state... [id=lt-0c16cd79cfb73db2b]
+module.portal.aws_lb_listener.http: Refreshing state... [id=arn:aws:elasticloadbalancing:us-east-1:***:listener/app/na-u3-c50-a004-alb/2853a863f3c16383/ac2019c2a36192bf]
+module.monitoring.aws_cloudwatch_metric_alarm.target_5xx: Refreshing state... [id=na-u3-c50-a004-target-5xx]
+module.monitoring.aws_cloudwatch_metric_alarm.unhealthy_hosts: Refreshing state... [id=na-u3-c50-a004-unhealthy-hosts]
+module.portal.aws_autoscaling_group.portal: Refreshing state... [id=na-u3-c50-a004-asg-et]
+module.monitoring.aws_autoscaling_policy.cpu_target: Refreshing state... [id=na-u3-c50-a004-cpu-target]
+module.monitoring.aws_cloudwatch_dashboard.panel: Refreshing state... [id=na-u3-c50-a004-panel]
+
+No changes. Your infrastructure matches the configuration.
+
+Terraform has compared your real infrastructure against your configuration
+and found no differences, so no changes are needed.
