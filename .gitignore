@@ -42,3 +42,7 @@ operator.json
 # Entregables U3
 EVU3_*.zip
 EVU3_*.pdf
+
+# Entregables del Examen Transversal
+EXAMEN_IAC_*.zip
+EXAMEN_IAC_*.pdf

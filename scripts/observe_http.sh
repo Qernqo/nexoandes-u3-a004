@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Observador HTTP independiente del endpoint (DNS del ALB) para los ensayos U3:
+# Observador HTTP independiente del endpoint (DNS del ALB) para la actualización y los ensayos:
 #   - peticiones PROGRAMADAS cada <intervalo> s a /api/check (no "tras terminar la anterior"),
 #   - timeout <timeout> s, SIN reintentos y SIN cookies (mide el reparto real del ALB),
 #   - cada petición en segundo plano: un timeout no retrasa la siguiente.
@@ -25,7 +25,8 @@ OUT="$OUTDIR/${STAMP}_${LABEL}_http.csv"
 META="$OUTDIR/${STAMP}_${LABEL}_http.meta"
 STOP="$OUTDIR/${STAMP}_${LABEL}.STOP"
 
-echo "seq,programada_utc,enviada_utc,http_code,curl_exit,tiempo_s,functional,app_version,build,student,course,x,instance_id,private_ip,az,response_utc,error" > "$OUT"
+# phase (U3 | ET) y package_version (0.1.2 | 1.0.0) identifican el paquete; app_version y build, la versión funcional.
+echo "seq,programada_utc,enviada_utc,http_code,curl_exit,tiempo_s,functional,app_version,build,phase,package_version,student,course,x,instance_id,private_ip,az,response_utc,error" > "$OUT"
 {
   echo "endpoint=$ENDPOINT/api/check"
   echo "inicio_utc=$(utc)"
@@ -37,7 +38,7 @@ echo "seq,programada_utc,enviada_utc,http_code,curl_exit,tiempo_s,functional,app
   echo "curl=$(curl --version | head -n1)"
 } > "$META"
 
-EMPTY_FIELDS='"","","","","","","","","",""'
+EMPTY_FIELDS='"","","","","","","","","","","",""'
 
 probe() {
   local seq=$1 sched=$2 sent body err meta rc code t fields msg disp
@@ -49,8 +50,8 @@ probe() {
   code=${meta%%;*}; t=${meta##*;}
   [ -n "$code" ] || code="000"
   if jq -e 'type == "object"' "$body" >/dev/null 2>&1; then
-    disp=$(jq -r '"\(.identity.instanceId // "-") \(.identity.availabilityZone // "-") functional=\(.functional) \(.app_version // "-") \(.build // "-")"' "$body")
-    fields=$(jq -r '[.functional, .app_version, .build, .student, .course, .x,
+    disp=$(jq -r '"\(.identity.instanceId // "-") \(.identity.availabilityZone // "-") functional=\(.functional) \(.app_version // "-") \(.build // "-") \(.phase // "-")/\(.package_version // "-")"' "$body")
+    fields=$(jq -r '[.functional, .app_version, .build, .phase, .package_version, .student, .course, .x,
                      .identity.instanceId, .identity.privateIp, .identity.availabilityZone, .response_utc]
                     | map(if . == null then "" else tostring end) | @csv' "$body")
   else

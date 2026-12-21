@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Funciones comunes U3. Los recursos se resuelven por NOMBRE directamente en AWS, de modo que
+# Funciones comunes U3 / Examen Transversal. Los recursos se resuelven por NOMBRE directamente en AWS, de modo que
 # las consultas son independientes de Terraform (verificación independiente).
 # Requiere: aws cli v2, jq, curl, date (GNU).
 
@@ -21,11 +21,38 @@ require_tools() {
   done
 }
 
-# ASG con nombre ESTABLE (U3): <prefijo>-asg (es entrada del user data del Portal).
-asg_name() { printf '%s-asg' "$1"; }
+# Nombre del ASG (Examen Transversal): deja de ser fijo. El reemplazo de ASG crea
+# <prefijo>-asg-<release> (p. ej. -asg-et) y retira <prefijo>-asg; durante la transición coexisten.
+# asg_names <prefijo>: lista los grupos <prefijo>-asg y <prefijo>-asg-* de us-east-1, del más antiguo
+# al más reciente (CreatedTime). Sin salida si no existe ninguno.
+asg_names() {
+  aws autoscaling describe-auto-scaling-groups --region us-east-1 \
+    --query "AutoScalingGroups[?AutoScalingGroupName=='$1-asg' || starts_with(AutoScalingGroupName, '$1-asg-')].[CreatedTime,AutoScalingGroupName]" \
+    --output text 2>/dev/null | sort | awk 'NF == 2 {print $2}'
+}
 
-# Prefijo de las alarmas que AWS crea para la política target tracking.
-policy_alarm_prefix() { printf 'TargetTracking-%s' "$(asg_name "$1")"; }
+# asg_name <prefijo>: ASG_NAME si está definido; si no, el único grupo existente; si hay dos o más,
+# el más reciente por CreatedTime (aviso por stderr). Si no existe ninguno, <prefijo>-asg (nombre base,
+# para mensajes de «no existe» y verificaciones de limpieza).
+asg_name() {
+  if [ -n "${ASG_NAME:-}" ]; then printf '%s' "$ASG_NAME"; return; fi
+  local names n
+  names=$(asg_names "$1")
+  n=$(grep -c . <<<"$names")
+  if [ "$n" -eq 0 ]; then
+    printf '%s-asg' "$1"
+  elif [ "$n" -eq 1 ]; then
+    printf '%s' "$names"
+  else
+    echo "AVISO: coexisten $n grupos ($(tr '\n' ' ' <<<"$names")); se usa el más reciente. Fijar ASG_NAME para elegir otro." >&2
+    tail -n 1 <<<"$names"
+  fi
+}
+
+# Prefijo de las alarmas que AWS crea para la política target tracking del grupo indicado.
+# Termina en «-Alarm» para que el grupo base (…-asg) no coincida con las alarmas de …-asg-et.
+# Uso: policy_alarm_prefix <prefijo> [nombre_asg]
+policy_alarm_prefix() { printf 'TargetTracking-%s-Alarm' "${2:-$(asg_name "$1")}"; }
 
 # Alarmas informativas creadas por Terraform (sin acciones).
 informative_alarms() { printf '%s-unhealthy-hosts %s-target-5xx' "$1" "$1"; }
