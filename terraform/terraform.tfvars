@@ -16,8 +16,13 @@ instance_type      = "m7i-flex.large"
 # Fijada (sin most_recent) para evitar reemplazos no intencionados de la plantilla.
 ami_id = "ami-0a084a1652a5603a3"
 
-# --- Portal U3 0.1.2 ---
-portal_version = "u3-0.1.2"
+# --- Portal: versión et del Examen Transversal (paquete docente ET 1.0.0) ---
+# Partida/retorno: portal_package = "u3", portal_version = "u3-0.1.2", asg_release = "" (tag et-partida).
+# Cambio: asg_release = "et" renombra el ASG (na-u3-c50-a004-asg-et) y fuerza el reemplazo de ASG
+# (create_before_destroy + min_elb_capacity 2): mismo ALB y Target Group.
+portal_package = "et"
+portal_version = "et"
+asg_release    = "et"
 lb_stickiness  = true
 
 # --- Capacidad ---
@@ -29,9 +34,9 @@ max_size            = 3
 replacement_reserve = 2 # 3 + 2 = 5 <= 6
 
 # --- Política de demanda (target tracking, CPU promedio del grupo) ---
-cpu_target = 25
+cpu_target = 40
 
 # --- Generador (techos del paquete, a autorizar por el docente) ---
-max_load_seconds = 300
-max_cpu_percent  = 70
+max_load_seconds = 600
+max_cpu_percent  = 90
 max_workers      = 2
