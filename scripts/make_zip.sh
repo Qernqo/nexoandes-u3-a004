@@ -2,14 +2,15 @@
 # Genera el ZIP limpio de entrega desde el commit evaluado (solo archivos versionados).
 # git archive excluye automáticamente .git/, .terraform/, state y todo lo ignorado.
 # Uso: make_zip.sh <APELLIDOS_NOMBRE> [commit=HEAD]   ej.: make_zip.sh PEREZ_SOTO_JUAN
+# Salida (Examen Transversal): EXAMEN_IAC_<APELLIDOS_NOMBRE>.zip
 set -euo pipefail
 NAME=${1:?APELLIDOS_NOMBRE requerido (ej. PEREZ_SOTO_JUAN)}
 REF=${2:-HEAD}
 cd "$(git rev-parse --show-toplevel)"
 
 bash scripts/check_repo_hygiene.sh
-OUT="EVU3_${NAME}.zip"
-git archive --format=zip --prefix="EVU3_${NAME}/" -o "$OUT" "$REF"
+OUT="EXAMEN_IAC_${NAME}.zip"
+git archive --format=zip --prefix="EXAMEN_IAC_${NAME}/" -o "$OUT" "$REF"
 
 echo "Contenido de $OUT:"
 unzip -l "$OUT"
