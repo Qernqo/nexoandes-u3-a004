@@ -1,7 +1,97 @@
 # NexoAndes U3 — Portal Operacional en AWS: monitoreo, autoescalamiento y remediación automática
 
+**Examen Transversal Final:** cambio operacional controlado a la versión `et` (ver la sección siguiente).
+
 Evaluación Sumativa U3 · Automatización de Infraestructura con IaC (IC106TICL).
 Identidad: **X = 4 · alumno a004 · curso c50** · prefijo de recursos `na-u3-c50-a004` · región `us-east-1`.
+
+## Examen Transversal: versión `et` (2026-12-21)
+
+> Esta sección resume el **cambio operacional controlado** del Examen Transversal Final sobre la solución U3. El
+> resto del README describe la base U3, que se conserva para el retorno.
+
+### Requerimiento y resultado
+
+| Requerimiento | Resultado comprobado | Evidencia |
+|---|---|---|
+| Portal **`et`** con `build` = commit desplegado | `et` / `92c930e` en el 100 % de las respuestas finales, servidas por IDs del grupo nuevo | `evidencias/analisis_actualizacion_et.md` |
+| ASG mín 2 / máx 3, target tracking `ASGAverageCPUUtilization` **40 %** | Política al 40 % (AlarmHigh > 40 %, 3 × 60 s; AlarmLow < 28 %, 15 × 60 s) | `evidencias/20261221T030722Z_E03_et_final_estado.txt` |
+| Reemplazo con la estrategia heredada, endpoint estable y ≥ 2 healthy | Reemplazo de ASG `-asg` → `-asg-et` en el mismo ALB/TG; mínimo 2 healthy; 0 errores HTTP | Run `50717842646` · `analisis_actualizacion_et.md` |
+| Demanda 2 → 3 → 2 | Aumento a las 03:18:30 (AlarmHigh) y reducción a las 03:39:21 (AlarmLow); ACEPTADO | `evidencias/analisis_demanda_et.md` |
+| Falla A → B con función de B por el ALB | A `i-00ab9e8f533f2d821` → B `i-088c69e81d1ffe5c3`; t1 26 s; t5 2 min 37 s; ACEPTADO | `evidencias/analisis_falla_et.md` |
+| Azure conservado y separado | Diseño v1 documentado, no implementado (restricción de U2); root AWS sin `azurerm` | [`docs/azure_contexto.md`](docs/azure_contexto.md) |
+
+Análisis previo, plan y criterios (fijados antes del cambio): [`docs/examen/analisis_cambio_et.md`](docs/examen/analisis_cambio_et.md),
+[`docs/examen/plan_cambio_et.md`](docs/examen/plan_cambio_et.md). Cronología, errores y decisiones:
+[`docs/examen/bitacora_et.md`](docs/examen/bitacora_et.md). Plan posterior: [`docs/examen/coherencia_post.md`](docs/examen/coherencia_post.md).
+
+### Diferencia de configuración
+
+| Entrada (`terraform.tfvars`) | Partida (`et-partida`) | Cambio |
+|---|---|---|
+| `portal_package` / `portal_version` | `u3` / `u3-0.1.2` | `et` / `et` |
+| `asg_release` (nombre del ASG) | `""` → `na-u3-c50-a004-asg` | `et` → `na-u3-c50-a004-asg-et` |
+| `cpu_target` | 25 | 40 |
+| `max_load_seconds` · `max_cpu_percent` · `max_workers` | 300 · 70 · 2 | 600 · 90 · 2 (techos validados según el paquete) |
+| `min_size` · `max_size` · `replacement_reserve` | 2 · 3 · 2 | sin cambios |
+
+En el módulo `aws_portal`, la plantilla se elige con `user_data_${portal_package}.sh.tpl`. El ASG usa
+`lifecycle { create_before_destroy = true }` y `min_elb_capacity = 2`, y la política se recrea junto con el grupo.
+
+**Adaptación por una restricción del paquete ET 1.0.0:** su bootstrap no da permisos sobre el venv al usuario del
+servicio (`status=203/EXEC`). Para el paquete `et`, el user data es un **envoltorio solo ASCII** que hace dos cosas:
+- escribe un drop-in de systemd con `ExecStartPre=+`, con las mismas dos líneas que trae U3 0.1.2;
+- ejecuta con `exec` la plantilla docente, guardada en base64/gzip y **sin modificar**.
+
+Antes se probó un multipart MIME y no funcionó, porque cloud-init 26.2 corrompe sus caracteres no ASCII
+(PR #14 → PR #15).
+
+### Estrategia de actualización y retorno
+
+- **Reemplazo de ASG** (heredado de U2; la SCP deniega `autoscaling:StartInstanceRefresh`). Al cambiar `asg_release`
+  cambia el nombre del grupo. Terraform crea `-asg-et` en el **mismo Target Group**, espera 2 destinos healthy de
+  ese grupo y recién entonces destruye el grupo anterior, con un drenaje de 30 s. El pipeline es el único
+  controlador: `follow_replacement.sh` sigue el resultado real hasta que el grupo anterior desaparece (u5).
+- **Retorno declarado:** `git revert` del cambio → PR → plan → aprobación → reemplazo de ASG hacia `u3-0.1.2`
+  (`asg_release = ""`). La configuración recuperable es el tag `et-partida` más las versiones previas de la Launch
+  Template. No se ejecutó: la actualización cumplió los criterios en el tercer intento.
+
+### Capacidad y reserva
+
+Límite del curso: 6 EC2 no terminadas, sumando us-east-1 y us-west-2. Conteo: **EC2 ajenas 0 + máximo del ASG 3 +
+reserva 2 = 5 ≤ 6**. Durante el reemplazo hubo 2 + 2 = 4. Con los grupos fallidos, el inventario llegó a 6 a las
+02:24 y se contuvo suspendiendo `Launch` y `ReplaceUnhealthy` solo en esos grupos (ver la bitácora).
+
+### Scripts del examen
+
+```bash
+P=na-u3-c50-a004; ENDPOINT=http://<dns-del-alb>
+bash scripts/preflight.sh $P pre_cambio_et                      # GO/NO-GO; cuenta como propias las EC2 de cualquier <P>-asg*
+bash scripts/observe_http.sh "$ENDPOINT" actualizacion          # /api/check cada 2 s: versión, build, fase y paquete
+bash scripts/observe_aws.sh $P actualizacion                    # grupos, instancias por grupo, destinos y su grupo
+bash scripts/follow_replacement.sh $P $P-asg $P-asg-et          # marcas u1–u5 hasta que el grupo base desaparece
+python3 scripts/analyze_trial.py --mode update --http <http.csv> --aws <aws.csv> \
+  --expected-version et --expected-build <ref> [--window-start UTC --window-end UTC]
+python3 scripts/analyze_trial.py --mode demand --target-cpu 40 ...   # y --mode fault --target-cpu 40 ...
+bash scripts/make_zip.sh APELLIDOS_NOMBRE                       # EXAMEN_IAC_APELLIDOS_NOMBRE.zip
+```
+
+`asg_name` es dinámico: si existe un solo grupo `<prefijo>-asg*`, lo usa; si hay dos, toma el más reciente. Con
+`ASG_NAME` se puede fijar uno.
+
+### Restricciones del entorno
+
+Están en la §10, más las propias del examen:
+- **SCP:** Instance Refresh denegado.
+- **S3:** el bucket de coordinación lo administra el pipeline.
+- **Límites:** 6 EC2 por cuenta y sesión del Learner Lab de 4 h, renovada durante la demanda.
+- **Paquete ET 1.0.0:** permisos del venv.
+- **cloud-init 26.2:** corrompe el MIME con caracteres no ASCII.
+
+**Azure** se revisa solo en código y documentación, sin credenciales, consultas, despliegue ni pruebas.
+
+Diagrama del cambio: ![Arquitectura del cambio et](docs/arquitectura_et_aws.png)
+(fuente editable: `docs/arquitectura_et_aws.drawio`).
 
 ## 1. Propósito
 
@@ -22,9 +112,9 @@ demostrar, con ensayos planificados y registros independientes, que:
 | `terraform/modules/aws_network` | VPC 10.4.0.0/16, subredes públicas en us-east-1a (10.4.10.0/24) y us-east-1b (10.4.20.0/24), IGW, rutas, SG por defecto cerrado |
 | `terraform/modules/aws_portal` | SG-ALB / SG-EC2, ALB + listener HTTP 80, Target Group `/health` con afinidad `lb_cookie`, Launch Template (m7i-flex.large, LabInstanceProfile, monitoreo detallado, IMDSv2, user data `base64gzip`), ASG de nombre estable |
 | `terraform/modules/aws_coordination` | Bucket S3 de coordinación en Terraform (plan A, **no se usa**: ver §10) |
-| `terraform/modules/aws_monitoring` | Política target tracking (CPU 25 %), alarmas informativas sin acciones y panel CloudWatch |
-| `terraform/tests/u3_plan.tftest.hcl` | 11 pruebas IaC con `mock_provider` (sin AWS) |
-| `terraform/templates/user_data_u3.sh.tpl` | Artefacto docente del Portal U3 0.1.2 (sin modificar) |
+| `terraform/modules/aws_monitoring` | Política target tracking (CPU 40 % en `et`; 25 % en U3), alarmas informativas sin acciones y panel CloudWatch |
+| `terraform/tests/u3_plan.tftest.hcl`, `et_plan.tftest.hcl` | Pruebas IaC con `mock_provider` (sin AWS): 13 de la configuración U3 de partida y 8 del cambio `et` |
+| `terraform/templates/user_data_u3.sh.tpl`, `user_data_et.sh.tpl` | Artefactos docentes U3 0.1.2 y ET 1.0.0 (sin modificar) |
 | `.github/workflows/infra-u3.yml` | Pipeline `infra-u3-aws`: controles → plan → aprobación (`produccion`) → apply → espera de estabilidad |
 | `.checkov.yaml`, `.yamllint` | Análisis de seguridad con omisiones justificadas; lint de YAML |
 | `scripts/` | Bucket de coordinación (`coord_bucket.sh`, plan B), preflight, observadores, exportadores, analizador de ensayos, consultas independientes, limpieza, higiene y ZIP |
@@ -206,9 +296,14 @@ Scaling User Guide. https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-sca
 Amazon Web Services. (s. f.-g). *Use the Instance Metadata Service to access instance metadata*. Amazon EC2 User
 Guide. https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html
 
+Amazon Web Services. (s. f.-h). *Suspend and resume Amazon EC2 Auto Scaling processes*. Amazon EC2 Auto Scaling User
+Guide. https://docs.aws.amazon.com/autoscaling/ec2/userguide/as-suspend-resume-processes.html
+
 AWS Academy. (2025). *Learner Lab: Guía del estudiante* [Material de curso, actualizado el 24 de junio de 2025].
 
 Bridgecrew. (s. f.). *Checkov documentation*. https://www.checkov.io/
+
+Canonical. (s. f.). *User-data formats*. cloud-init documentation. https://docs.cloud-init.io/en/latest/explanation/format.html
 
 HashiCorp. (s. f.-a). *base64gzip function*. Terraform Documentation.
 https://developer.hashicorp.com/terraform/language/functions/base64gzip
@@ -218,6 +313,12 @@ https://developer.hashicorp.com/terraform/language/functions/templatefile
 
 HashiCorp. (s. f.-c). *Tests*. Terraform Documentation. https://developer.hashicorp.com/terraform/language/tests
 
+HashiCorp. (s. f.-d). *Manage AWS Auto Scaling Groups*. Terraform Tutorials.
+https://developer.hashicorp.com/terraform/tutorials/aws/aws-asg
+
+HashiCorp. (s. f.-e). *The lifecycle meta-argument* (create_before_destroy). Terraform Documentation.
+https://developer.hashicorp.com/terraform/language/meta-arguments/lifecycle
+
 Instituto Profesional San Sebastián. (2026a). *Evaluación sumativa U3: Automatización de infraestructura con IaC
 (IC106TICL)* [Material de curso no publicado].
 
@@ -226,5 +327,14 @@ publicado; archivo README_U3.md].
 
 Instituto Profesional San Sebastián. (2026c). *Red Aula U3: ejemplo docente en AWS* [Material de curso no publicado;
 repositorio lab-red-aula-iac, rama feature/u3-red-aula].
+
+Instituto Profesional San Sebastián. (2026d). *Examen Transversal Final: Automatización de infraestructura con IaC
+(IC106TICL)* [Material de curso no publicado].
+
+Instituto Profesional San Sebastián. (2026e). *Portal Operacional NexoAndes, Examen Transversal, ET 1.0.0* [Material de
+curso no publicado; archivo docs/README_ET.md].
+
+systemd. (s. f.). *systemd.service: ExecStartPre= y prefijo «+»*. freedesktop.org.
+https://www.freedesktop.org/software/systemd/man/latest/systemd.service.html
 
 TFLint. (s. f.). *TFLint*. GitHub. https://github.com/terraform-linters/tflint
