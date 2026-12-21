@@ -1,0 +1,37 @@
+PREFLIGHT base_examen | prefijo na-u3-c50-a004 | 2026-12-21T00:47:27Z
+Cuenta: ********9245 | Región principal: us-east-1
+
+== 1. Inventario EC2 no terminadas (pending, running, stopping, stopped, shutting-down)
+  us-east-1: 0 no terminadas (propias 0, ajenas 0)
+  us-west-2: 0 no terminadas (propias 0, ajenas 0)
+
+== 2. Oferta de m7i-flex.large en us-east-1a/us-east-1b (no garantiza cuota ni capacidad)
+  ✓ ofrecida en: us-east-1b us-east-1a
+
+== 3. Otros ASG con capacidad deseada > 0 (ambas regiones)
+  ✓ ninguno
+
+== 4. Estado del grupo na-u3-c50-a004-asg
+  ✗ no existe el ASG na-u3-c50-a004-asg
+
+== 5. Destinos del Target Group
+  ✗ no existe na-u3-c50-a004-tg
+
+== 6. Cálculo de capacidad (límite docente 6, sumando regiones)
+  EC2 ajenas 0 + máx 0 + reserva 2 = 2
+  ✓ ajenas + máx + reserva ≤ 6
+  inventario 0 + reserva 2 = 2
+  ✓ inventario + reserva ≤ 6
+
+== 7. Alarmas de la política y alarmas informativas
+    (sin alarmas de la política)
+  ✗ faltan AlarmHigh/AlarmLow de la política
+
+== 8. Sesión
+  minutos restantes declarados: 240
+  ✓ ≥ 60 min para prueba, observación, contingencia y cierre
+
+RESULTADO: NO-GO (2026-12-21T00:47:40Z) — 3 condición(es):
+  - no existe el ASG na-u3-c50-a004-asg
+  - no existe na-u3-c50-a004-tg
+  - faltan AlarmHigh/AlarmLow de la política
