@@ -68,3 +68,5 @@ _Un 200 de otra instancia durante la falla demuestra continuidad, no recuperaci�
 - **Gracia:** A llevaba más de 300 s desde InService. Su actividad de lanzamiento terminó a las 03:04:22 UTC.
 - **t5 aparece antes que t4:** t4 sale del observador AWS (muestras cada 15 s) y t5 del HTTP (cada 2 s). El ALB envió tráfico a B en cuanto la vio healthy, entre dos muestras AWS.
 - **Mínimo de 1 destino healthy desde t0:** corresponde a la ventana prevista entre la detección (t1) y la incorporación de B (t4). Es la degradación tolerada por el plan: los 6 no-200 son todos de A. El servicio siguió respondiendo por `i-0d12ed9d819fd5722`.
+
+- **Cierre:** el Portal respondió `{"closed": true, "trial_id": "a041489e-0f77-4d90-a321-0dd74fe7d8ee"}` (`CIERRE VERIFICADO`); `/api/status` → `trial: null` a las 04:04:38 UTC.
