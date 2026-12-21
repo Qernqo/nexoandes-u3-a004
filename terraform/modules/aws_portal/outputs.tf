@@ -61,6 +61,11 @@ output "asg_settings" {
   }
 }
 
+output "user_data_parts" {
+  description = "Partes del user data entregadas a cloud-init (la plantilla docente siempre sin modificar)."
+  value       = local.user_data_parts
+}
+
 output "portal_template" {
   description = "Plantilla del paquete docente usada en el user data de la Launch Template."
   value       = "user_data_${var.portal_package}.sh.tpl"

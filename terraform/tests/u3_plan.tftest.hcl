@@ -53,6 +53,11 @@ run "u3_nombre_base_y_plantilla_u3" {
     condition     = module.portal.portal_template == "user_data_u3.sh.tpl"
     error_message = "Con portal_package = \"u3\" debe usarse la plantilla user_data_u3.sh.tpl."
   }
+
+  assert {
+    condition     = length(module.portal.user_data_parts) == 1
+    error_message = "El paquete u3 se entrega sin adaptación (una sola parte)."
+  }
 }
 
 run "salud_elb_y_health_check" {
