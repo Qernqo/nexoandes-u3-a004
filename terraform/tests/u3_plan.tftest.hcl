@@ -1,4 +1,6 @@
-# Pruebas IaC del despliegue U3 (terraform test, sin AWS real).
+# Pruebas IaC del despliegue U3 (terraform test, sin AWS real). Desde el Examen Transversal,
+# terraform.tfvars declara la versión et: estas pruebas fijan explícitamente la configuración de
+# partida/retorno U3 (paquete u3, nombre base del ASG, objetivo 25 % y techos 300 s / 70 %).
 # mock_provider simula AWS y random; override_data fija la identidad y las zonas.
 # Todas las ejecuciones usan command = plan: no se crea ningún recurso.
 #
@@ -29,6 +31,28 @@ variables {
   build_ref         = "abc1234"
   operator_cidrs    = ["203.0.113.10/32"]
   coord_bucket_name = "na-u3-c50-a004-coord-abc123" # plan B: lo entrega el pipeline
+
+  # Configuración de partida y de retorno (tag et-partida)
+  portal_package   = "u3"
+  portal_version   = "u3-0.1.2"
+  asg_release      = ""
+  cpu_target       = 25
+  max_load_seconds = 300
+  max_cpu_percent  = 70
+}
+
+run "u3_nombre_base_y_plantilla_u3" {
+  command = plan
+
+  assert {
+    condition     = module.portal.asg_name == "na-u3-c50-a004-asg"
+    error_message = "Con asg_release = \"\" el ASG debe conservar el nombre base na-u3-c50-a004-asg."
+  }
+
+  assert {
+    condition     = module.portal.portal_template == "user_data_u3.sh.tpl"
+    error_message = "Con portal_package = \"u3\" debe usarse la plantilla user_data_u3.sh.tpl."
+  }
 }
 
 run "salud_elb_y_health_check" {
